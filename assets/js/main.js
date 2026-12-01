@@ -110,7 +110,7 @@ class LoginRegisterApp {
    }
 
    showWelcome() {
-      window.location.href = './escaparate-rapport-docker/rapport/index.html'
+      window.location.href = './escaparate-rapport-docker/rapport/contacts.html'
    }
 
    async restoreSession() {

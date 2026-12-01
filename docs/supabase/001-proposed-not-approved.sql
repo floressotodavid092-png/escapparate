@@ -1,0 +1,8 @@
+-- OBSOLETO. Este borrador asumía tipos y estructuras sin verificar (p. ej. `uuid` supuesto,
+-- `leads.classification_id`, tablas `meetings`, etc.) y NO debe ejecutarse.
+-- El esquema real quedó confirmado (public.empleados y public.leads, ambos con id uuid) y la
+-- migración vigente es:
+--   docs/supabase/002-crm-migration.sql        (estructuras, funciones, RLS de tablas nuevas)
+--   docs/supabase/003-security-leads-rls.sql   (corrige políticas amplias de leads; revisar)
+--   docs/supabase/004-post-migration-verification.sql
+-- Pasos: docs/supabase/README-EJECUCION.md

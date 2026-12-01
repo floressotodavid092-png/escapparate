@@ -1,40 +1,103 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>New Meeting | Rapport CRM Dashboard</title>
-<meta name="description" content="Rapport: a free crm admin dashboard template. New Meeting page.">
-<meta name="robots" content="noindex, follow">
-<meta name="theme-color" content="#2563eb">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%232563eb'/><text x='32' y='42' font-family='Arial' font-size='30' font-weight='700' text-anchor='middle' fill='white'>R</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<title>Cita | ESCAPPARATE CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/crm.css">
 <script type="module" src="/assets/js/auth-guard.js"></script>
 </head>
-<body data-app="rapport" class="">
+<body data-app="rapport">
 <div class="app">
-<aside class="sb" aria-label="Main navigation">
-<a class="brand" href="index.html"><span class="mk">R</span><span>Rapport<small>Northbeam Software</small></span></a>
-<nav class="nav"><div class="lbl">Main</div><a href="index.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>Overview</span></a><a href="contacts.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/></svg><span>Contacts</span></a><a href="companies.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V3h11v18M15 9h5v12M8 7h3M8 11h3M8 15h3M4 21h17"/></svg><span>Companies</span></a><a href="deals.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="M8 7V4h8v3M2 13h20"/></svg><span>Deals</span></a><a href="tasks.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>Tasks</span></a><a href="meetings.html" aria-current="page"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Meetings</span></a><div class="lbl">Tools</div><a href="pipeline.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/></svg><span>Pipeline</span></a><a href="sales-report.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Sales report</span></a><a href="leaderboard.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Leaderboard</span></a><a href="sales-calendar.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Sales calendar</span></a><a href="inbox.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l3-9h12l3 9v7H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span>Inbox</span></a><a href="quote.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg><span>Quote</span></a><a href="automations.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Automations</span></a><div class="lbl">Workspace</div><a href="team.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c.8-3.5 3.6-5.5 7-5.5s6.2 2 7 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2 .7 3.4 2.6 4 5.5"/></svg><span>Team</span></a><a href="notifications.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 004 0"/></svg><span>Notifications</span></a><a href="activity.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h4l3 8 6-16 3 8h4"/></svg><span>Activity log</span></a><a href="settings.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 003 15H3a2 2 0 010-4h.1A1.7 1.7 0 004.6 9l-.1-.1a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 0010 5V5a2 2 0 014 0v.1a1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1A1.7 1.7 0 0021 11h.1a2 2 0 010 4H21a1.7 1.7 0 00-1.6 0z"/></svg><span>Settings</span></a><a href="help.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 2-2.5 2-2.5 4M12 17h.01"/></svg><span>Help center</span></a><a href="ui-components.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><circle cx="17" cy="7" r="4"/><path d="M3 21l4-7 4 7zM14 14h7v7h-7z"/></svg><span>UI components</span></a></nav>
-<div class="foot">Rapport dashboard, free template<br><a href="../../index.html?logout=1">Sign out</a></div>
-</aside>
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="contacts.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
 <div class="main">
-<header class="tb">
-<button class="ib burger" data-burger aria-label="Open menu"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-<label class="search"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="sr">Search</span><input type="search" placeholder="Search contacts, people, reports"></label>
-<span class="sp"></span>
-<button class="ib" data-theme-toggle aria-label="Switch light or dark theme"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button>
-<a class="ib" href="notifications.html" aria-label="Notifications"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 004 0"/></svg><span class="dot"></span></a>
-<a class="av" href="profile.html" aria-label="Your profile">HF</a>
-</header>
+<header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
 <main class="ct" id="main">
-<div class="ph"><div><div class="crumb"><a href="meetings.html">Meetings</a> / New</div><h1>New meeting</h1><p>Fill in the details below. You can change them later.</p></div><div class="row"></div></div><form class="card" data-demo><div class="form"><div class="field"><label for="meeting">Meeting</label><select id="meeting"><option>Discovery call</option><option>Product demo</option><option>Contract review</option><option>Quarterly check-in</option><option>Kick-off</option></select></div><div class="field"><label for="with">With</label><input id="with" placeholder="With"></div><div class="field"><label for="date">Date</label><input id="date" type="date"></div><div class="field"><label for="time">Time</label><input id="time" type="time"></div><div class="field"><label for="status">Status</label><select id="status"><option>Booked</option><option>Confirmed</option><option>Cancelled</option></select></div><div class="field full"><label for="notes">Notes</label><textarea id="notes" rows="4" placeholder="Anything your team should know"></textarea></div></div><div class="row" style="margin-top:20px;justify-content:flex-end"><a class="btn" href="meetings.html">Cancel</a><button class="btn pri" type="submit">Save meeting</button></div></form>
-</main>
-</div>
-</div>
+<div class="ph"><div><div class="crumb"><a href="meetings.html">Citas</a> / <span id="crumb">Nueva</span></div><h1 id="title">Nueva cita</h1><p id="sub">Registra la reunión o seguimiento. Se guarda en la bitácora del cliente.</p></div></div>
+<form class="card" id="form" novalidate>
+  <div class="form">
+    <div class="field full" id="lead-field"><label>Cliente *</label><div id="lead-host"></div></div>
+    <div class="field"><label for="a-title">Título *</label><input id="a-title" maxlength="200" required></div>
+    <div class="field"><label for="a-owner">Vendedor responsable</label><select id="a-owner"><option value="">Yo</option></select></div>
+    <div class="field"><label for="a-start">Inicio *</label><input id="a-start" type="datetime-local" required></div>
+    <div class="field"><label for="a-end">Fin</label><input id="a-end" type="datetime-local"></div>
+    <div class="field"><label for="a-tz">Zona horaria *</label><select id="a-tz"></select></div>
+    <div class="field"><label for="a-mod">Modalidad</label><select id="a-mod"><option value="">—</option><option value="presencial">Presencial</option><option value="virtual">Virtual</option><option value="telefonica">Telefónica</option></select></div>
+    <div class="field"><label for="a-loc">Ubicación</label><input id="a-loc" maxlength="300"></div>
+    <div class="field"><label for="a-url">Enlace de reunión</label><input id="a-url" type="url" placeholder="https://"></div>
+    <div class="field" id="prod-box"><label for="a-prod">Producto</label><select id="a-prod"><option value="">—</option></select></div>
+    <div class="field" id="camp-box"><label for="a-camp">Campaña</label><select id="a-camp"><option value="">—</option></select></div>
+    <div class="field full" id="reason-box" hidden><label for="a-reason">Motivo de reprogramación</label><input id="a-reason" maxlength="300"></div>
+    <div class="field full"><label for="a-notes">Observaciones</label><textarea id="a-notes" rows="3"></textarea></div>
+  </div>
+  <p class="dlg-msg" id="msg" role="alert"></p>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><a class="btn" href="meetings.html">Cancelar</a><button class="btn pri" id="save" type="submit">Guardar cita</button></div>
+</form>
+</main></div></div>
 <script src="assets/js/app.js"></script>
+<script type="module">
+import { esc, explain, newKey, getLead, leadPicker, listSellers, listProducts, listCampaigns, createAppointment, setAppointment, supabase, localInputValue } from '/assets/js/crm-api.js';
+const $ = (id) => document.getElementById(id);
+const p = new URLSearchParams(location.search);
+const editId = p.get('id'), presetLead = p.get('lead');
+let picker, appt = null, key = newKey();
+const tzs = (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []).concat('UTC');
+const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+$('a-tz').innerHTML = [...new Set([localTz, ...tzs])].map((z) => `<option>${esc(z)}</option>`).join('');
+$('a-tz').value = localTz;
+picker = leadPicker($('lead-host'));
+
+(async () => {
+  const [s, pr, cp] = await Promise.allSettled([listSellers(), listProducts(), listCampaigns()]);
+  if (s.status === 'fulfilled') $('a-owner').insertAdjacentHTML('beforeend', s.value.map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)}</option>`).join(''));
+  if (pr.status === 'fulfilled') $('a-prod').insertAdjacentHTML('beforeend', pr.value.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')); else $('prod-box').hidden = true;
+  if (cp.status === 'fulfilled') $('a-camp').insertAdjacentHTML('beforeend', cp.value.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')); else $('camp-box').hidden = true;
+  try {
+    if (editId) {
+      const { data, error } = await supabase.from('appointments').select('*,leads(id,name)').eq('id', editId).maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('La cita no existe o no tienes permiso.');
+      appt = data;
+      $('crumb').textContent = 'Editar / reprogramar'; $('title').textContent = 'Editar o reprogramar cita';
+      $('lead-field').hidden = true; $('prod-box').hidden = true; $('camp-box').hidden = true; $('reason-box').hidden = false;
+      $('a-title').value = data.title; $('a-tz').value = data.timezone;
+      if (![...$('a-tz').options].some((o) => o.value === data.timezone)) $('a-tz').insertAdjacentHTML('beforeend', `<option>${esc(data.timezone)}</option>`), $('a-tz').value = data.timezone;
+      $('a-start').value = localInputValue(data.starts_at, data.timezone);
+      $('a-end').value = data.ends_at ? localInputValue(data.ends_at, data.timezone) : '';
+      $('a-mod').value = data.modality || ''; $('a-loc').value = data.location || ''; $('a-url').value = data.meeting_url || '';
+      $('a-owner').value = data.empleado_id; $('a-notes').value = data.notes || '';
+      if (data.status === 'completed' || data.status === 'cancelled') { $('msg').textContent = 'La cita está cerrada y no se puede modificar.'; $('save').disabled = true; }
+    } else if (presetLead) {
+      const l = await getLead(presetLead); if (l) picker.setLead(l);
+    }
+  } catch (e) { $('msg').textContent = explain(e); $('save').disabled = true; }
+})();
+
+$('form').addEventListener('submit', async (ev) => {
+  ev.preventDefault(); $('msg').textContent = '';
+  const title = $('a-title').value.trim(), start = $('a-start').value, end = $('a-end').value;
+  if (!appt && !picker.getId()) { $('msg').textContent = 'Elige un cliente.'; return; }
+  if (!title) { $('msg').textContent = 'El título es obligatorio.'; return; }
+  if (!start) { $('msg').textContent = 'La fecha y hora de inicio son obligatorias.'; return; }
+  if (end && end <= start) { $('msg').textContent = 'El fin debe ser posterior al inicio.'; return; }
+  const common = { title, startsLocal: start, endsLocal: end, timezone: $('a-tz').value, modality: $('a-mod').value, location: $('a-loc').value,
+    meetingUrl: $('a-url').value, notes: $('a-notes').value, empleadoId: $('a-owner').value };
+  const btn = $('save'); btn.disabled = true;
+  try {
+    if (appt) {
+      const moved = start !== localInputValue(appt.starts_at, appt.timezone) || $('a-tz').value !== appt.timezone;
+      if (moved && !$('a-reason').value.trim()) { $('msg').textContent = 'Indica el motivo de la reprogramación.'; btn.disabled = false; return; }
+      await setAppointment(appt.id, moved ? 'reschedule' : 'edit', { ...common, reason: $('a-reason').value });
+      location.href = 'meetings-detail.html?id=' + encodeURIComponent(appt.id);
+    } else {
+      const id = await createAppointment({ ...common, leadId: picker.getId(), productId: $('a-prod').value, campaignId: $('a-camp').value, key });
+      location.href = 'meetings-detail.html?id=' + encodeURIComponent(id);
+    }
+  } catch (e) { $('msg').textContent = 'No se pudo guardar: ' + explain(e); btn.disabled = false; }
+});
+</script>
 </body>
 </html>

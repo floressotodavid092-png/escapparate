@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tickets | ESCAPPARATE CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/crm.css">
+<script type="module" src="/assets/js/auth-guard.js"></script>
+</head>
+<body data-app="rapport">
+<div class="app">
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="contacts.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
+<div class="main">
+<header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
+<main class="ct" id="main">
+<div class="ph"><div><div class="crumb">CRM / Información</div><h1>Tickets</h1><p>Gestiona y da seguimiento a tus tickets.</p></div><div class="row"><button class="btn pri" type="button" id="new">Crear ticket</button></div></div>
+<section class="card">
+  <div class="toolbar">
+    <label class="inp"><span class="sr">Buscar ticket</span><input id="q" type="search" placeholder="Buscar por asunto"></label>
+    <label class="inp"><span class="sr">Responsable</span><select id="f-owner" aria-label="Responsable"><option value="">Todos los responsables</option></select></label>
+    <label class="inp"><span class="sr">Estado</span><select id="f-status" aria-label="Estado"><option value="">Todos los estados</option><option value="active">Abiertos y en seguimiento</option><option value="open">Abierto</option><option value="in_progress">En seguimiento</option><option value="closed">Cerrado</option></select></label>
+  </div>
+  <div class="tw"><table class="contacts-table" aria-label="Tickets"><thead><tr><th scope="col">Identificador</th><th scope="col">Cliente</th><th scope="col">Asunto</th><th scope="col">Responsable</th><th scope="col">Estado</th><th scope="col">Creado</th><th scope="col">Actualizado</th><th scope="col">Acciones</th></tr></thead>
+  <tbody id="rows"><tr><td colspan="8" class="state-cell loading-state">Cargando tickets…</td></tr></tbody></table></div>
+  <div class="pager" id="pager"><span id="count" aria-live="polite">0 resultados</span></div>
+</section>
+<dialog class="crm-dialog" id="dlg" aria-labelledby="d-title"><form id="d-form" method="dialog" novalidate>
+  <div class="dlg-head"><div><h2 id="d-title">Crear ticket</h2></div><button type="button" class="ib" id="d-x" aria-label="Cerrar">×</button></div>
+  <div class="form">
+    <div class="field full" id="d-lead-box"><label>Cliente *</label><div id="d-lead"></div></div>
+    <div class="field full"><label for="d-subject">Asunto *</label><input id="d-subject" maxlength="200"></div>
+    <div class="field full"><label for="d-desc">Descripción</label><textarea id="d-desc" rows="4"></textarea></div>
+    <div class="field"><label for="d-owner">Responsable</label><select id="d-owner"><option value="">Yo</option></select></div>
+    <div class="field" id="d-status-box"><label for="d-status">Estado</label><select id="d-status"><option value="open">Abierto</option><option value="in_progress">En seguimiento</option><option value="closed">Cerrado</option></select></div>
+    <div class="field full" id="d-reason-box"><label for="d-reason">Motivo / comentario del cambio</label><input id="d-reason" maxlength="300"></div>
+  </div>
+  <p class="dlg-msg" id="d-msg" role="alert"></p>
+  <div class="row" style="justify-content:flex-end"><button type="button" class="btn" id="d-cancel">Cancelar</button><button class="btn pri" id="d-save" type="submit">Guardar</button></div>
+</form></dialog>
+</main></div></div>
+<script src="assets/js/app.js"></script>
+<script type="module">
+import { supabase, esc, explain, newKey, listSellers, leadPicker, getLead, createTicket, updateTicket, fmtDate, fmtDateTime, LABELS, currentUserId, mountState } from '/assets/js/crm-api.js';
+const $ = (id) => document.getElementById(id);
+const PAGE = 15; let page = 1, sellers = [], me = null, seq = 0, timer, editing = null, key = newKey();
+const name = (id) => id === me ? 'Tú' : (sellers.find((s) => s.id === id)?.nombre || 'Asignado');
+const stCls = { open: 'p-info', in_progress: 'p-warn', closed: 'p-mute' };
+const picker = leadPicker($('d-lead'));
+let tickets = [];
+
+async function load() {
+  const mine = ++seq; mountState($('rows'), 'loading', 'Cargando tickets…');
+  try {
+    let q = supabase.from('tickets').select('id,lead_id,empleado_id,subject,description,status,created_at,updated_at,leads(id,name)', { count: 'exact' });
+    const t = $('q').value.replace(/[*,()%\\"':]/g, ' ').trim();
+    if (t) q = q.ilike('subject', `%${t}%`);
+    if ($('f-owner').value) q = q.eq('empleado_id', $('f-owner').value);
+    const s = $('f-status').value;
+    if (s === 'active') q = q.in('status', ['open', 'in_progress']); else if (s) q = q.eq('status', s);
+    const lead = new URLSearchParams(location.search).get('lead');
+    if (lead) q = q.eq('lead_id', lead);
+    const from = (page - 1) * PAGE;
+    const { data, error, count } = await q.order('created_at', { ascending: false }).range(from, from + PAGE - 1);
+    if (error) throw error;
+    if (mine !== seq) return;
+    tickets = data;
+    $('rows').innerHTML = data.length ? data.map((r) => `<tr><td class="mono">${esc(r.id.slice(0, 8))}</td>
+      <td><a class="client-name" href="contacts-detail.html?id=${encodeURIComponent(r.lead_id)}">${esc(r.leads?.name || 'Cliente')}</a></td><td>${esc(r.subject)}</td><td>${esc(name(r.empleado_id))}</td>
+      <td><span class="pill ${stCls[r.status]}">${esc(LABELS.ticket[r.status])}</span></td><td>${fmtDate(r.created_at)}</td><td>${fmtDateTime(r.updated_at)}</td>
+      <td class="actions"><button class="btn" type="button" data-edit="${esc(r.id)}">Editar</button>${r.status !== 'closed' ? `<button class="btn" type="button" data-close="${esc(r.id)}">Cerrar</button>` : ''}<a class="btn" href="contacts-detail.html?id=${encodeURIComponent(r.lead_id)}">Expediente</a></td></tr>`).join('')
+      : '<tr><td colspan="8" class="state-cell"><b>Sin tickets</b>Crea un ticket con “Crear ticket”.</td></tr>';
+    $('count').textContent = `${count} ${count === 1 ? 'resultado' : 'resultados'}`;
+    const pages = Math.max(1, Math.ceil(count / PAGE));
+    $('pager').querySelectorAll('.pg').forEach((x) => x.remove());
+    if (pages > 1) { const pg = document.createElement('span'); pg.className = 'pg';
+      pg.innerHTML = `<button type="button" data-page="${page - 1}" ${page === 1 ? 'disabled' : ''}>Anterior</button><button type="button" disabled aria-current="page">${page}/${pages}</button><button type="button" data-page="${page + 1}" ${page === pages ? 'disabled' : ''}>Siguiente</button>`;
+      $('pager').appendChild(pg); }
+  } catch (e) { if (mine === seq) { mountState($('rows'), 'error', `<b>No se pudieron cargar los tickets</b>${esc(explain(e))}`); $('count').textContent = '0 resultados'; } }
+}
+const apply = () => { page = 1; load(); };
+
+function openDialog(t, lead) {
+  editing = t; key = newKey(); $('d-msg').textContent = '';
+  $('d-title').textContent = t ? 'Editar ticket' : 'Crear ticket';
+  $('d-lead-box').hidden = !!t; $('d-status-box').hidden = !t; $('d-reason-box').hidden = !t;
+  $('d-subject').value = t?.subject || ''; $('d-desc').value = t?.description || ''; $('d-owner').value = t?.empleado_id || ''; $('d-status').value = t?.status || 'open'; $('d-reason').value = '';
+  picker.setLead(lead || null);
+  $('dlg').showModal();
+}
+$('new').addEventListener('click', () => openDialog(null));
+$('d-x').addEventListener('click', () => $('dlg').close()); $('d-cancel').addEventListener('click', () => $('dlg').close());
+$('rows').addEventListener('click', async (e) => {
+  const ed = e.target.closest('[data-edit]'), cl = e.target.closest('[data-close]');
+  if (ed) openDialog(tickets.find((t) => t.id === ed.dataset.edit));
+  if (cl) {
+    cl.disabled = true;
+    try { await updateTicket(cl.dataset.close, { status: 'closed', reason: 'Cerrado desde la lista' }); load(); } catch (err) { alert('No se pudo cerrar: ' + explain(err)); cl.disabled = false; }
+  }
+});
+$('d-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault(); const msg = $('d-msg'); msg.textContent = '';
+  const subject = $('d-subject').value.trim();
+  if (!subject) { msg.textContent = 'El asunto es obligatorio.'; return; }
+  if (!editing && !picker.getId()) { msg.textContent = 'Elige un cliente.'; return; }
+  $('d-save').disabled = true;
+  try {
+    if (editing) await updateTicket(editing.id, { subject, description: $('d-desc').value, status: $('d-status').value, empleadoId: $('d-owner').value, reason: $('d-reason').value });
+    else await createTicket({ leadId: picker.getId(), subject, description: $('d-desc').value, empleadoId: $('d-owner').value, key });
+    $('dlg').close(); load();
+  } catch (e) { msg.textContent = explain(e); } finally { $('d-save').disabled = false; }
+});
+['f-owner', 'f-status'].forEach((i) => $(i).addEventListener('change', apply));
+$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 300); });
+$('pager').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b && !b.disabled) { page = Number(b.dataset.page); load(); } });
+(async () => {
+  me = await currentUserId();
+  try { sellers = await listSellers(); const o = sellers.map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join(''); $('f-owner').insertAdjacentHTML('beforeend', o); $('d-owner').insertAdjacentHTML('beforeend', o); } catch { /* sin directorio */ }
+  load();
+  const p = new URLSearchParams(location.search);
+  if (p.get('new') && p.get('lead')) { try { openDialog(null, await getLead(p.get('lead'))); } catch { /* ignorar */ } }
+})();
+</script>
+</body>
+</html>

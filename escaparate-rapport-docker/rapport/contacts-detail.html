@@ -20,12 +20,13 @@
 <script src="assets/js/app.js"></script>
 <script type="module">
 import { esc, explain, getLead, listSellers, listInteractions, listLeadAppointments, listLeadTickets, listLeadProducts, listLeadCampaigns,
-  listLeadConversations, assignLead, newKey, fmtDateTime, fmtDate, channelIcon, LABELS, currentUserId } from '/assets/js/crm-api.js';
+  listLeadConversations, assignLead, newKey, fmtDateTime, fmtDate, channelIcon, LABELS, currentUserId, getRole, stagePill } from '/assets/js/crm-api.js';
+import { renderOpportunities, renderSales } from '/assets/js/crm-opportunities.js';
 import { openInteractionModal } from '/assets/js/crm-interaction-modal.js';
 
 const id = new URLSearchParams(location.search).get('id');
 const main = document.getElementById('main');
-let lead, sellers = [], me = null;
+let lead, sellers = [], me = null, role = null;
 const name = (sid) => sid === me ? 'Tú' : (sellers.find((s) => s.id === sid)?.nombre || 'Usuario');
 const part = async (p, fn) => { try { return fn(await p); } catch (e) { return `<p class="hint error-state">${esc(explain(e))}</p>`; } };
 const empty = (t) => `<p class="hint">${t}</p>`;
@@ -34,7 +35,7 @@ async function load() {
   if (!id) { main.innerHTML = '<div class="card"><h2>Cliente no encontrado</h2><a class="btn pri" href="contacts.html">Volver a Clientes</a></div>'; return; }
   try { lead = await getLead(id); } catch (e) { main.innerHTML = `<div class="card"><h2>No se pudo cargar el expediente</h2><p>${esc(explain(e))}</p><a class="btn pri" href="contacts.html">Volver</a></div>`; return; }
   if (!lead) { main.innerHTML = '<div class="card"><h2>Cliente no encontrado</h2><p>No existe o no tienes permiso para verlo.</p><a class="btn pri" href="contacts.html">Volver</a></div>'; return; }
-  me = await currentUserId();
+  me = await currentUserId(); role = await getRole();
   try { sellers = await listSellers(); } catch { sellers = []; }
   document.title = lead.name + ' | ESCAPPARATE CRM';
   const e = encodeURIComponent(lead.id);
@@ -42,23 +43,31 @@ async function load() {
   <div class="ph"><div><div class="crumb"><a href="contacts.html">Clientes</a> / ${esc(lead.name)}</div><h1>${esc(lead.name)}</h1><p>${esc(lead.company || 'Sin empresa')}</p></div>
     <div class="row"><a class="btn" href="inbox.html?lead=${e}">Chat</a><a class="btn" href="contacts-form.html?id=${e}">Editar</a><button class="btn pri" id="b-int" type="button">Registrar interacción</button></div></div>
   <div class="g g21"><div class="g">
-    <section class="card"><h2>Datos del cliente</h2><dl class="facts">
+    <div id="flash" class="crm-flash" role="status" hidden></div>
+    <section class="card"><h2>Información general</h2><dl class="facts">
       <div><dt>Correo</dt><dd>${esc(lead.email || '—')}</dd></div><div><dt>Teléfono</dt><dd>${esc(lead.phone || '—')}</dd></div>
       <div><dt>Clasificación</dt><dd>${esc(lead.classification || 'Sin clasificar')}</dd></div><div><dt>Origen</dt><dd>${lead.source === 'referred' ? 'Referido' : 'Nuevo'}</dd></div>
       <div><dt>Alta</dt><dd>${fmtDate(lead.created_at)}</dd></div><div><dt>Última interacción</dt><dd>${lead.last_interaction_at ? fmtDateTime(lead.last_interaction_at) : '—'}</dd></div></dl>
       ${lead.notes ? `<h3 style="margin-top:14px;font-size:14px">Notas iniciales</h3><p style="white-space:pre-wrap">${esc(lead.notes)}</p>` : ''}</section>
-    <section class="card"><h2>Bitácora</h2><div id="s-log">Cargando…</div></section>
+    <section class="card"><h2>Seguimiento comercial</h2><p class="hint">Cada producto tiene su propia etapa. La clasificación del cliente (“${esc(lead.classification || 'Sin clasificar')}”) se registra en interacciones y es independiente de la etapa comercial.</p><div id="s-opps">Cargando…</div></section>
+    <section class="card"><h2>Ventas</h2><div id="s-sales">Cargando…</div></section>
+    <section class="card"><h2>Historial de interacciones</h2><div id="s-log">Cargando…</div></section>
     <section class="card"><h2>Citas <span class="sec-actions"><a class="btn" href="meetings-form.html?lead=${e}">Nueva cita</a></span></h2><div id="s-appt">Cargando…</div></section>
     <section class="card"><h2>Tickets <span class="sec-actions"><a class="btn" href="tickets.html?lead=${e}&new=1">Nuevo ticket</a></span></h2><div id="s-tick">Cargando…</div></section>
   </div><div class="g">
-    <section class="card"><h2>Responsable</h2><p id="owner-name"><b>${esc(name(lead.empleado_id))}</b></p>
-      <div class="field"><label for="owner-sel">Reasignar a</label><select id="owner-sel"><option value="">Selecciona vendedor</option>${sellers.filter((s) => s.id !== lead.empleado_id).map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')}</select></div>
+    <section class="card"><h2>Responsable comercial</h2><p id="owner-name"><b>${esc(name(lead.empleado_id))}</b></p>
+      <div class="stack"><div class="field"><label for="owner-sel">Reasignar a</label><select id="owner-sel"><option value="">Selecciona vendedor</option>${sellers.filter((s) => s.id !== lead.empleado_id).map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')}</select></div>
       <div class="field"><label for="owner-reason">Motivo</label><input id="owner-reason" maxlength="300"></div>
-      <p class="dlg-msg" id="owner-msg" role="alert"></p><button class="btn" id="owner-save" type="button">Asignar</button></section>
-    <section class="card"><h2>Producto y campaña</h2><div id="s-links">Cargando…</div></section>
+      <button class="btn" id="owner-save" type="button">Asignar</button></div><p class="dlg-msg" id="owner-msg" role="alert"></p></section>
+    <section class="card"><h2>Campañas asociadas</h2><div id="s-links">Cargando…</div></section>
     <section class="card"><h2>Conversaciones</h2><div id="s-conv">Cargando…</div></section>
   </div></div>`;
 
+  const flash = sessionStorage.getItem('crm-flash');
+  if (flash) { sessionStorage.removeItem('crm-flash'); const f = document.getElementById('flash'); f.textContent = flash; f.hidden = false; }
+  const ctx = { lead, role, name, onChanged: load };
+  renderOpportunities(document.getElementById('s-opps'), ctx);
+  renderSales(document.getElementById('s-sales'), ctx);
   document.getElementById('b-int').addEventListener('click', () => openInteractionModal({ lead, onSaved: load }));
   document.getElementById('owner-save').addEventListener('click', async (ev) => {
     const sel = document.getElementById('owner-sel').value, msg = document.getElementById('owner-msg');
@@ -82,7 +91,7 @@ async function load() {
   part(listLeadTickets(lead.id), (rows) => rows.length ? `<ul class="list">${rows.map((t) => `<li><div class="grow"><b>${esc(t.subject)}</b><span>${esc(LABELS.ticket[t.status])} · ${esc(name(t.empleado_id))} · creado ${fmtDate(t.created_at)}</span></div></li>`).join('')}</ul><p><a href="tickets.html?lead=${e}">Gestionar tickets</a></p>` : empty('Sin tickets.')).then((h) => set('s-tick', h));
   Promise.all([part(listLeadProducts(lead.id), (r) => r), part(listLeadCampaigns(lead.id), (r) => r)]).then(([p, c]) => {
     const line = (title, rows, key) => typeof rows === 'string' ? rows : `<p><b>${title}:</b> ${rows.length ? rows.map((x) => esc(x[key].name)).join(', ') : '—'}</p>`;
-    set('s-links', line('Productos de interés', p, 'products') + line('Campañas', c, 'campaigns') + '<p class="hint">Se agregan desde “Registrar interacción”.</p>');
+    set('s-links', line('Campañas', c, 'campaigns'));
   });
   part(listLeadConversations(lead.id), (rows) => rows.length ? `<ul class="list">${rows.map((c) => `<li><div class="grow"><b><a href="inbox.html?lead=${e}&conv=${encodeURIComponent(c.id)}">${channelIcon(c.channel_accounts?.channels?.code)} ${esc(c.channel_accounts?.display_name || 'Canal')}</a></b><span>${esc(c.last_message_preview || '—')} · ${fmtDateTime(c.last_message_at)}</span></div></li>`).join('')}</ul>` : empty('El cliente todavía no tiene conversaciones registradas.')).then((h) => set('s-conv', h));
 }

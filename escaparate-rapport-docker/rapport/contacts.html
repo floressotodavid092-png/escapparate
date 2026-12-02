@@ -20,12 +20,18 @@
   <div class="row"><button class="btn" type="button" id="export-leads">Exportar</button><a class="btn pri" href="contacts-form.html">Crear cliente</a></div></div>
 <div id="legacy-banner" class="crm-pending" hidden><b>Migración pendiente.</b> Teléfono, canales y última interacción estarán disponibles al aplicar <code>docs/supabase/002-crm-migration.sql</code>.</div>
 <div class="card">
-  <div class="toolbar">
-    <label class="inp"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="sr">Buscar cliente</span><input id="q" type="search" placeholder="Buscar por nombre, teléfono o correo" autocomplete="off"></label>
+  <div class="toolbar filter-bar">
+    <label class="inp grow"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="sr">Buscar cliente</span><input id="q" type="search" placeholder="Buscar por nombre, empresa, teléfono o correo" autocomplete="off"></label>
     <details class="filter-panel" id="filters"><summary>Filtros <span id="filter-count" class="hint"></span></summary>
       <div class="chips" role="group" aria-label="Origen"><button type="button" class="chip" data-source="all" aria-pressed="true">Todos</button><button type="button" class="chip" data-source="new" aria-pressed="false">Nuevos</button><button type="button" class="chip" data-source="referred" aria-pressed="false">Referidos</button></div>
       <div class="field" style="padding:8px 12px"><label for="f-class">Clasificación</label><select id="f-class"><option value="">Todas</option></select></div>
-      <fieldset class="filter-group"><legend>Responsable</legend>
+      <fieldset class="filter-group"><legend>Oportunidad comercial</legend>
+        <div class="inline"><label>Línea comercial<select id="f-line"><option value="">Todas</option></select></label><label>Producto<select id="f-prod"><option value="">Todos</option></select></label></div>
+        <div class="inline"><label>Etapa<select id="f-stage"><option value="">Todas</option></select></label><label>Campaña<select id="f-camp"><option value="">Todas</option></select></label></div>
+        <div class="inline"><label>Seguimiento desde<input type="date" id="f-ffrom"></label><label>Seguimiento hasta<input type="date" id="f-fto"></label></div>
+        <label class="chk"><input type="checkbox" id="f-overdue"> Solo seguimientos vencidos</label>
+        <p class="hint">Producto, etapa y seguimiento se evalúan sobre la misma oportunidad.</p></fieldset>
+      <div class="field" style="padding:8px 12px"><label for="f-sale">Estado de ventas</label><select id="f-sale"><option value="">Todos</option><option value="confirmed">Con venta confirmada</option><option value="cancelled">Con venta cancelada</option></select></div>      <fieldset class="filter-group" id="owner-group"><legend>Vendedor</legend>
         <input id="f-owner-q" type="search" placeholder="Buscar vendedor" aria-label="Buscar vendedor">
         <div class="filter-actions"><button type="button" class="btn sm" id="owner-any">Cualquiera</button><button type="button" class="btn sm" id="owner-all">Todos los seleccionados</button></div>
         <div class="chk-list" id="f-owners" role="group" aria-label="Vendedores"><span class="hint">Cargando…</span></div></fieldset>
@@ -38,21 +44,22 @@
       <p class="filter-msg" id="filter-msg" role="alert"></p>
       <div class="filter-actions" style="padding:0 12px"><button type="button" class="btn sm" id="f-clear">Limpiar todos los filtros</button></div>
     </details>
+    <button type="button" class="btn" id="f-clear-top">Limpiar filtros</button>
   </div>
-  <div class="tw"><table class="contacts-table" aria-label="Lista de clientes"><thead><tr><th scope="col">Cliente</th><th scope="col">Correo electrónico</th><th scope="col">Canales</th><th scope="col">Responsable</th><th scope="col">Acciones</th></tr></thead>
-  <tbody id="rows"><tr><td colspan="5" class="state-cell loading-state">Cargando clientes…</td></tr></tbody></table></div>
+  <div class="tw"><table class="contacts-table" aria-label="Lista de clientes"><thead><tr><th scope="col">Cliente</th><th scope="col">Correo electrónico</th><th scope="col">Canales</th><th scope="col">Oportunidades</th><th scope="col">Responsable</th><th scope="col">Acciones</th></tr></thead>
+  <tbody id="rows"><tr><td colspan="6" class="state-cell loading-state">Cargando clientes…</td></tr></tbody></table></div>
   <div class="pager" id="pager"><span id="count" aria-live="polite">0 resultados</span></div>
 </div>
 </main></div></div>
 <script src="assets/js/app.js"></script>
 <script type="module">
 import { esc, explain, searchLeads, exportLeads, validateFilters, listSellers, listClassifications, listChannelAccounts,
-  channelIcon, accountLabel, currentUserId, mountState } from '/assets/js/crm-api.js';
+  channelIcon, accountLabel, currentUserId, mountState, listProductsLite, listCampaigns, getRole, isManagerRole, STAGES, stagePill, OPEN_STAGES } from '/assets/js/crm-api.js';
 import { openInteractionModal } from '/assets/js/crm-interaction-modal.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 10;
-let page = 1, rows = [], sellers = [], me = null, source = 'all', seq = 0, timer;
+let page = 1, rows = [], sellers = [], products = [], me = null, source = 'all', seq = 0, timer;
 const owners = new Set(), accounts = new Set();
 
 function filters() {
@@ -60,10 +67,26 @@ function filters() {
   const a = n('f-ifrom-n'), b = n('f-ito-n');
   return { q: $('q').value, source, classification: $('f-class').value, ownerIds: [...owners], channelAccountIds: [...accounts],
     createdFrom: $('f-cfrom').value, createdTo: $('f-cto').value,
+    productId: $('f-prod').value, lineProductIds: lineIds(), stage: $('f-stage').value, campaignId: $('f-camp').value, saleState: $('f-sale').value,
+    followFrom: $('f-ffrom').value, followTo: $('f-fto').value, overdue: $('f-overdue').checked,
     interactionFrom: a === null ? null : { n: a, unit: $('f-ifrom-u').value }, interactionTo: b === null ? null : { n: b, unit: $('f-ito-u').value } };
 }
 const sellerName = (id) => id === me ? 'Tú' : (sellers.find((s) => s.id === id)?.nombre || 'Asignado');
 const pill = (c) => `<span class="pill ${c === 'Propuesta enviada' ? 'p-info' : c === 'Fuera de servicio' ? 'p-bad' : 'p-mute'}">${esc(c || 'Sin clasificar')}</span>`;
+
+const opps = (r) => {
+  const l = r.lead_products || [];
+  if (!l.length) return '<span class="client-meta">—</span>';
+  const now = Date.now();
+  return l.slice(0, 4).map((o) => `<span class="opp-chip" title="${esc(o.products?.name || '')}">${esc(o.products?.name || 'Producto')} ${stagePill(o.stage)}${o.next_followup_at && OPEN_STAGES.includes(o.stage) && new Date(o.next_followup_at).getTime() < now ? '<span class="pill p-bad">Vencido</span>' : ''}</span>`).join('')
+    + (l.length > 4 ? `<span class="client-meta">+${l.length - 4} más</span>` : '');
+};
+const lineIds = () => { const v = $('f-line').value; return v ? products.filter((p) => p.business_line === v).map((p) => p.id) : null; };
+function drawProducts() {
+  const v = $('f-line').value, cur = $('f-prod').value;
+  $('f-prod').innerHTML = '<option value="">Todos</option>' + products.filter((p) => !v || p.business_line === v).map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  $('f-prod').value = products.some((p) => p.id === cur && (!v || p.business_line === v)) ? cur : '';
+}
 
 function render(total, legacy) {
   $('legacy-banner').hidden = !legacy;
@@ -75,9 +98,9 @@ function render(total, legacy) {
     return `<tr class="lead-row"><td><a class="client-name" href="contacts-detail.html?id=${encodeURIComponent(r.id)}">${esc(r.name)}</a>
       <span class="client-phone">${esc(r.phone || (legacy ? 'Teléfono no disponible (migración pendiente)' : 'Sin teléfono'))}</span>
       <button type="button" class="pill-btn" data-classify="${esc(r.id)}" aria-label="Registrar interacción o cambiar clasificación de ${esc(r.name)}" style="border:0;background:none;padding:0;cursor:pointer">${pill(r.classification)}</button></td>
-      <td>${esc(r.email || '—')}</td><td>${chans}</td><td><span class="client-meta">${esc(sellerName(r.empleado_id))}</span></td>
+      <td>${esc(r.email || '—')}</td><td>${chans}</td><td>${opps(r)}</td><td><span class="client-meta">${esc(sellerName(r.empleado_id))}</span></td>
       <td class="actions"><a class="btn" href="inbox.html?lead=${encodeURIComponent(r.id)}">Chat</a><a class="btn" href="contacts-detail.html?id=${encodeURIComponent(r.id)}">Ver</a></td></tr>`;
-  }).join('') : `<tr><td colspan="5" class="state-cell"><b>No se encontraron clientes</b>Ajusta la búsqueda o los filtros, o crea un cliente.</td></tr>`;
+  }).join('') : `<tr><td colspan="6" class="state-cell"><b>No se encontraron clientes</b>Ajusta la búsqueda o los filtros, o crea un cliente.</td></tr>`;
   $('count').textContent = `${total} ${total === 1 ? 'resultado' : 'resultados'}`;
   const pages = Math.max(1, Math.ceil(total / PAGE));
   $('pager').querySelectorAll('.pg').forEach((x) => x.remove());
@@ -89,7 +112,9 @@ function render(total, legacy) {
     $('pager').appendChild(pg);
   }
   const active = Object.entries(filters()).filter(([k, v]) => k !== 'q' && (Array.isArray(v) ? v.length : v && v !== 'all')).length;
+  const nAll = active + ($('q').value.trim() ? 1 : 0);
   $('filter-count').textContent = active ? `(${active})` : '';
+  $('f-clear-top').textContent = nAll ? `Limpiar filtros (${nAll})` : 'Limpiar filtros';
 }
 
 async function load() {
@@ -117,7 +142,8 @@ function drawOwners() {
 
 $('q').addEventListener('input', debounced);
 document.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('click', () => { source = b.dataset.source; document.querySelectorAll('[data-source]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); apply(); }));
-['f-class', 'f-cfrom', 'f-cto', 'f-ifrom-u', 'f-ito-u'].forEach((id) => $(id).addEventListener('change', apply));
+['f-class', 'f-cfrom', 'f-cto', 'f-ifrom-u', 'f-ito-u', 'f-prod', 'f-stage', 'f-camp', 'f-sale', 'f-ffrom', 'f-fto', 'f-overdue'].forEach((id) => $(id).addEventListener('change', apply));
+$('f-line').addEventListener('change', () => { drawProducts(); apply(); });
 ['f-ifrom-n', 'f-ito-n'].forEach((id) => $(id).addEventListener('input', debounced));
 $('f-iclear').addEventListener('click', () => { ['f-ifrom-n', 'f-ito-n'].forEach((i) => { $(i).value = ''; }); apply(); });
 $('f-owner-q').addEventListener('input', drawOwners);
@@ -127,10 +153,12 @@ $('owner-all').addEventListener('click', () => { sellers.forEach((s) => owners.a
 $('f-channels').addEventListener('change', (e) => { e.target.checked ? accounts.add(e.target.value) : accounts.delete(e.target.value); apply(); });
 $('f-clear').addEventListener('click', () => {
   owners.clear(); accounts.clear(); source = 'all'; $('q').value = '';
-  ['f-class', 'f-cfrom', 'f-cto', 'f-ifrom-n', 'f-ito-n'].forEach((i) => { $(i).value = ''; });
+  ['f-class', 'f-cfrom', 'f-cto', 'f-ifrom-n', 'f-ito-n', 'f-line', 'f-prod', 'f-stage', 'f-camp', 'f-sale', 'f-ffrom', 'f-fto'].forEach((i) => { $(i).value = ''; });
+  $('f-overdue').checked = false; drawProducts();
   document.querySelectorAll('[data-source]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.source === 'all')));
   drawOwners(); document.querySelectorAll('#f-channels input').forEach((c) => { c.checked = false; }); apply();
 });
+$('f-clear-top').addEventListener('click', () => $('f-clear').click());
 $('pager').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b && !b.disabled) { page = Number(b.dataset.page); load(); } });
 $('rows').addEventListener('click', (e) => {
   const b = e.target.closest('[data-classify]'); if (!b) return;
@@ -150,7 +178,14 @@ $('export-leads').addEventListener('click', async () => {
 
 (async () => {
   me = await currentUserId();
-  const [s, c, ch] = await Promise.allSettled([listSellers(), listClassifications(), listChannelAccounts()]);
+  const role = await getRole();
+  if (!isManagerRole(role)) $('owner-group').hidden = true;
+  $('f-stage').innerHTML = '<option value="">Todas</option>' + Object.entries(STAGES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  const [s, c, ch, pr, cp] = await Promise.allSettled([isManagerRole(role) ? listSellers() : Promise.resolve([]), listClassifications(), listChannelAccounts(), listProductsLite(), listCampaigns()]);
+  products = pr.status === 'fulfilled' ? pr.value : [];
+  $('f-line').innerHTML = '<option value="">Todas</option>' + [...new Set(products.map((p) => p.business_line).filter(Boolean))].sort().map((l) => `<option>${esc(l)}</option>`).join('');
+  drawProducts();
+  $('f-camp').innerHTML = '<option value="">Todas</option>' + (cp.status === 'fulfilled' ? cp.value.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('') : '');
   sellers = s.status === 'fulfilled' ? s.value : [];
   drawOwners();
   if (s.status === 'rejected') $('f-owners').innerHTML = `<span class="hint">${esc(explain(s.reason))}</span>`;

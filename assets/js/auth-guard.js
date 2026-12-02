@@ -16,7 +16,7 @@ if (!session) {
 
    const nombre = emp?.nombre || session.user.email
    const greeting = document.querySelector('#greeting')
-if (greeting) greeting.textContent = `Good morning, ${nombre}`
+if (greeting) greeting.textContent = `Hola, ${nombre}`
    const correo = emp?.correo || session.user.email
    const numero = emp?.numero_empleado
 

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Productos | ESCAPPARATE CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/crm.css">
+<script type="module" src="/assets/js/auth-guard.js"></script>
+</head>
+<body data-app="rapport">
+<div class="app">
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="contacts.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
+<div class="main">
+<header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
+<main class="ct" id="main">
+<div class="ph"><div><div class="crumb">CRM / Comercial</div><h1>Productos</h1><p>Catálogo comercial. Los precios solo se muestran si fueron capturados.</p></div>
+  <div class="row"><button class="btn pri" type="button" id="new-prod" hidden>Nuevo producto</button></div></div>
+<div class="card">
+  <div class="toolbar filter-bar">
+    <label class="inp grow"><span class="sr">Buscar producto</span><input id="q" type="search" placeholder="Buscar por código, nombre o descripción" autocomplete="off"></label>
+    <select id="f-status" aria-label="Estado comercial"><option value="">Todos los estados</option></select>
+    <select id="f-line" aria-label="Línea comercial"><option value="">Todas las líneas</option></select>
+    <select id="f-active" aria-label="Activo"><option value="">Activos e inactivos</option><option value="1">Solo activos</option><option value="0">Solo inactivos</option></select>
+    <button type="button" class="btn" id="f-clear">Limpiar filtros<span id="f-n"></span></button>
+  </div>
+  <div class="tw"><table class="contacts-table prod-table" aria-label="Catálogo de productos"><thead><tr><th scope="col">Código</th><th scope="col">Producto</th><th scope="col">Línea comercial</th><th scope="col">Precio</th><th scope="col">Estado comercial</th><th scope="col">Activo</th><th scope="col"></th></tr></thead>
+  <tbody id="rows"><tr><td colspan="7" class="state-cell loading-state">Cargando productos…</td></tr></tbody></table></div>
+  <div class="pager"><span id="count" aria-live="polite">0 resultados</span></div>
+</div>
+</main></div></div>
+<script src="assets/js/app.js"></script>
+<script type="module">
+import { esc, explain, listProductsFull, saveProduct, getRole, isManagerRole, PRODUCT_STATUS, PRODUCT_STATUS_PILL, money } from '/assets/js/crm-api.js';
+const $ = (id) => document.getElementById(id);
+let all = [], manager = false;
+
+function view() {
+  const q = $('q').value.trim().toLowerCase(), st = $('f-status').value, ln = $('f-line').value, ac = $('f-active').value;
+  return all.filter((p) => (!st || p.commercial_status === st) && (!ln || p.business_line === ln) && (ac === '' || String(p.is_active ? 1 : 0) === ac)
+    && (!q || [p.code, p.name, p.description].some((v) => String(v || '').toLowerCase().includes(q))));
+}
+function render() {
+  const rows = view();
+  $('rows').innerHTML = rows.length ? rows.map((p) => `<tr><td><span class="mono">${esc(p.code)}</span></td>
+    <td><b>${esc(p.name)}</b>${p.description ? `<span class="client-meta">${esc(p.description)}</span>` : ''}</td>
+    <td>${esc(p.business_line || '—')}</td>
+    <td>${p.price != null ? money(p.price, p.currency) : '<span class="client-meta">Sin precio</span>'}</td>
+    <td><span class="pill ${PRODUCT_STATUS_PILL[p.commercial_status] || 'p-mute'}">${esc(PRODUCT_STATUS[p.commercial_status] || p.commercial_status || '—')}</span></td>
+    <td>${p.is_active ? '<span class="pill p-good">Activo</span>' : '<span class="pill p-mute">Inactivo</span>'}</td>
+    <td class="actions">${manager ? `<button class="btn" type="button" data-edit="${esc(p.id)}">Editar</button><button class="btn" type="button" data-toggle="${esc(p.id)}">${p.is_active ? 'Desactivar' : 'Activar'}</button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="state-cell"><b>Sin productos</b>No hay productos que coincidan con los filtros.</td></tr>';
+  $('count').textContent = `${rows.length} ${rows.length === 1 ? 'resultado' : 'resultados'}`;
+  const n = [$('q').value.trim(), $('f-status').value, $('f-line').value, $('f-active').value].filter(Boolean).length; $('f-n').textContent = n ? ` (${n})` : '';
+}
+$('f-clear').addEventListener('click', () => { ['q', 'f-status', 'f-line', 'f-active'].forEach((i) => { $(i).value = ''; }); render(); });
+async function load() {
+  try {
+    all = await listProductsFull();
+    const lines = [...new Set(all.map((p) => p.business_line).filter(Boolean))].sort();
+    const cur = $('f-line').value;
+    $('f-line').innerHTML = '<option value="">Todas las líneas</option>' + lines.map((l) => `<option ${l === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    render();
+  } catch (e) { $('rows').innerHTML = `<tr><td colspan="7" class="state-cell error-state"><b>No se pudieron cargar los productos</b>${esc(explain(e))}</td></tr>`; }
+}
+
+function openForm(p) {
+  document.getElementById('prod-dlg')?.remove();
+  const d = document.createElement('dialog'); d.id = 'prod-dlg'; d.className = 'crm-dialog';
+  const kinds = [...new Set(all.map((x) => x.kind).filter(Boolean))], lines = [...new Set(all.map((x) => x.business_line).filter(Boolean))];
+  d.innerHTML = `<form method="dialog" novalidate><div class="dlg-head"><h2>${p ? 'Editar producto' : 'Nuevo producto'}</h2><button type="button" class="ib" data-close aria-label="Cerrar">×</button></div>
+    <div class="form">
+      <div class="field"><label for="pf-code">Código</label><input id="pf-code" maxlength="30" value="${esc(p?.code || '')}"></div>
+      <div class="field"><label for="pf-name">Nombre</label><input id="pf-name" maxlength="120" value="${esc(p?.name || '')}"></div>
+      <div class="field"><label for="pf-kind">Tipo</label><input id="pf-kind" list="kinds" value="${esc(p?.kind || '')}"><datalist id="kinds">${kinds.map((k) => `<option value="${esc(k)}">`).join('')}</datalist></div>
+      <div class="field"><label for="pf-line">Línea comercial</label><input id="pf-line" list="lines" value="${esc(p?.business_line || '')}"><datalist id="lines">${lines.map((k) => `<option value="${esc(k)}">`).join('')}</datalist></div>
+      <div class="field"><label for="pf-price">Precio (opcional)</label><input id="pf-price" type="number" min="0" step="0.01" value="${p?.price ?? ''}"></div>
+      <div class="field"><label for="pf-cur">Moneda</label><input id="pf-cur" maxlength="3" list="curs" style="text-transform:uppercase" value="${esc(p?.currency || '')}"><datalist id="curs"><option value="MXN"><option value="USD"><option value="EUR"></datalist></div>
+      <div class="field"><label for="pf-status">Estado comercial</label><select id="pf-status">${Object.entries(PRODUCT_STATUS).map(([k, v]) => `<option value="${k}" ${(p?.commercial_status || 'pending_validation') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="field"><label>&nbsp;</label><label class="chk"><input type="checkbox" id="pf-active" ${p ? (p.is_active ? 'checked' : '') : 'checked'}> Producto activo</label></div>
+      <div class="field full"><label for="pf-desc">Descripción</label><textarea id="pf-desc" rows="3">${esc(p?.description || '')}</textarea></div>
+    </div><p class="dlg-msg" role="alert" id="pf-msg"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn pri" id="pf-save">Guardar</button></div></form>`;
+  document.body.appendChild(d); d.showModal(); d.addEventListener('close', () => d.remove());
+  d.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => d.close()));
+  const g = (s) => d.querySelector(s);
+  d.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const code = g('#pf-code').value.trim(), name = g('#pf-name').value.trim(), price = g('#pf-price').value, cur = g('#pf-cur').value.trim().toUpperCase();
+    if (!code || !name) { g('#pf-msg').textContent = 'Código y nombre son obligatorios.'; return; }
+    if (price !== '' && !(Number(price) >= 0)) { g('#pf-msg').textContent = 'El precio no es válido.'; return; }
+    if (price !== '' && !cur) { g('#pf-msg').textContent = 'Indica la moneda del precio.'; return; }
+    const v = { code, name, kind: g('#pf-kind').value.trim() || null, business_line: g('#pf-line').value.trim() || null, description: g('#pf-desc').value.trim() || null,
+      price: price === '' ? null : Number(price), currency: cur || null, commercial_status: g('#pf-status').value, is_active: g('#pf-active').checked };
+    const btn = g('#pf-save'); btn.disabled = true;
+    try { await saveProduct(p?.id, v); d.close(); load(); } catch (e) { g('#pf-msg').textContent = explain(e); btn.disabled = false; }
+  });
+}
+
+['q'].forEach((i) => $(i).addEventListener('input', render));
+['f-status', 'f-line', 'f-active'].forEach((i) => $(i).addEventListener('change', render));
+$('f-status').insertAdjacentHTML('beforeend', Object.entries(PRODUCT_STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''));
+$('new-prod').addEventListener('click', () => openForm(null));
+$('rows').addEventListener('click', async (e) => {
+  const ed = e.target.closest('[data-edit]'), tg = e.target.closest('[data-toggle]');
+  if (ed) openForm(all.find((p) => p.id === ed.dataset.edit));
+  if (tg) {
+    const p = all.find((x) => x.id === tg.dataset.toggle); tg.disabled = true;
+    try { await saveProduct(p.id, { is_active: !p.is_active }); await load(); } catch (err) { alert(explain(err)); tg.disabled = false; }
+  }
+});
+(async () => { manager = isManagerRole(await getRole()); $('new-prod').hidden = !manager; load(); })();
+</script>
+</body>
+</html>

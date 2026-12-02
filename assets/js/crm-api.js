@@ -35,7 +35,9 @@ export function explain(e) {
   if (!e) return 'Error desconocido'
   if (isMissing(e)) return 'La estructura de base de datos aún no está disponible (ejecuta docs/supabase/002-crm-migration.sql).'
   if (e.code === '42501' && /row-level security/i.test(e.message || '')) return 'Sin permiso (políticas de seguridad).'
-  return FRIENDLY[e.message] || e.message || 'Error desconocido'
+  if (FRIENDLY[e.message]) return FRIENDLY[e.message]
+  if (!e.message || /^[a-z0-9_]+$/.test(e.message)) return 'No se pudo completar la operación. Inténtalo de nuevo.'
+  return e.message
 }
 
 async function rpc(name, args) {
@@ -119,7 +121,15 @@ export function validateFilters(f) {
 
 function buildLeadsQuery(f, legacy, withCount) {
   let cols = legacy ? COLS_LEGACY : COLS_FULL
-  if (!legacy) cols += `,conversations${f.channelAccountIds?.length ? '!inner' : ''}(id,channel_account_id,channel_accounts(display_name,channels(code)))`
+  // Filtros comerciales: producto/etapa/seguimiento se aplican sobre el MISMO embed lead_products (misma oportunidad).
+  const oppIds = f.productId ? [f.productId] : f.lineProductIds
+  const oppFilter = !legacy && !!(oppIds || f.stage || f.followFrom || f.followTo || f.overdue)
+  if (!legacy) {
+    cols += `,conversations${f.channelAccountIds?.length ? '!inner' : ''}(id,channel_account_id,channel_accounts(display_name,channels(code)))`
+    cols += `,lead_products${oppFilter ? '!inner' : ''}(product_id,stage,next_followup_at,products(name))`
+    if (f.campaignId) cols += ',lead_campaigns!inner(campaign_id)'
+    if (f.saleState) cols += ',sales!inner(id,status)'
+  }
   let q = supabase.from('leads').select(cols, withCount ? { count: 'exact' } : undefined)
   const term = clean(f.q)
   if (term) {
@@ -139,6 +149,13 @@ function buildLeadsQuery(f, legacy, withCount) {
     if (f.interactionFrom) q = q.gte('last_interaction_at', agoISO(f.interactionFrom.n, f.interactionFrom.unit))
     if (f.interactionTo) q = q.lte('last_interaction_at', agoISO(f.interactionTo.n, f.interactionTo.unit))
     if (f.channelAccountIds?.length) q = q.in('conversations.channel_account_id', f.channelAccountIds)
+    if (oppIds) q = q.in('lead_products.product_id', oppIds.length ? oppIds : ['00000000-0000-0000-0000-000000000000'])
+    if (f.stage) q = q.eq('lead_products.stage', f.stage)
+    if (f.followFrom) q = q.gte('lead_products.next_followup_at', f.followFrom + 'T00:00:00Z')
+    if (f.followTo) q = q.lte('lead_products.next_followup_at', f.followTo + 'T23:59:59.999Z')
+    if (f.overdue) q = q.lt('lead_products.next_followup_at', new Date().toISOString()).not('lead_products.stage', 'in', '(won,lost)')
+    if (f.campaignId) q = q.eq('lead_campaigns.campaign_id', f.campaignId)
+    if (f.saleState) q = q.in('sales.status', f.saleState === 'confirmed' ? ['confirmed'] : ['cancelled'])
   }
   return q.order('created_at', { ascending: false }).order('id')
 }
@@ -217,6 +234,121 @@ export const listLeadProducts = (leadId) => sel(supabase.from('lead_products').s
 export const listLeadCampaigns = (leadId) => sel(supabase.from('lead_campaigns').select('campaigns(id,name)').eq('lead_id', leadId))
 export const listLeadConversations = (leadId) => sel(supabase.from('conversations')
   .select('id,last_message_at,last_message_preview,channel_accounts(display_name,phone_number,channels(code,name))').eq('lead_id', leadId).order('last_message_at', { ascending: false, nullsFirst: false }))
+
+/* ====================================================================
+ * Módulo comercial: productos, campañas, oportunidades (lead_products) y ventas.
+ * Escrituras sobre lead_products / sales / interactions SOLO vía RPC.
+ * ==================================================================== */
+export const STAGES = { new: 'Nuevo', contacted: 'Contactado', interested: 'Interesado', followup: 'En seguimiento',
+  proposal_sent: 'Propuesta enviada', negotiation: 'En negociación', won: 'Venta ganada', lost: 'Venta perdida' }
+export const STAGE_PILL = { new: 'p-mute', contacted: 'p-info', interested: 'p-info', followup: 'p-warn', proposal_sent: 'p-info',
+  negotiation: 'p-warn', won: 'p-good', lost: 'p-bad' }
+export const OPEN_STAGES = ['new', 'contacted', 'interested', 'followup', 'proposal_sent', 'negotiation']
+export const PRODUCT_STATUS = { available: 'Disponible', pending_validation: 'Pendiente de validación', in_development: 'En desarrollo', discontinued: 'Descontinuado' }
+export const PRODUCT_STATUS_PILL = { available: 'p-good', pending_validation: 'p-warn', in_development: 'p-info', discontinued: 'p-mute' }
+export const stagePill = (s) => `<span class="pill ${STAGE_PILL[s] || 'p-mute'}">${esc(STAGES[s] || s || '—')}</span>`
+
+Object.assign(FRIENDLY, {
+  forbidden: 'No tienes permisos para realizar esta operación.', invalid_quantity: 'Ingresa una cantidad válida.',
+  invalid_price: 'Ingresa un precio válido.', invalid_currency: 'Selecciona una moneda válida.',
+  idempotency_key_required: 'No se pudo identificar la operación.', invalid_idempotency_key: 'La solicitud no coincide con la operación original.',
+  product_not_available: 'Este producto no está disponible para venta.', invalid_campaign_product: 'La campaña no corresponde al producto seleccionado.',
+  sale_required_to_mark_won: 'Debes registrar una venta para cerrar esta oportunidad.',
+  confirmed_sale_prevents_stage_change: 'Existe una venta confirmada que impide cambiar esta etapa.',
+  cancellation_reason_required: 'Ingresa el motivo de cancelación.', sale_not_found: 'No se encontró la venta.'
+})
+
+let rolePromise
+/** 'admin' | 'supervisor' | 'vendedor' | null (cacheado; la autorización real la aplica RLS/RPC). */
+export function getRole() {
+  rolePromise ||= supabase.rpc('crm_role').then(({ data, error }) => (error ? null : data)).catch(() => null)
+  return rolePromise
+}
+export const isManagerRole = (r) => r === 'admin' || r === 'supervisor'
+
+export async function fetchAll(build, max = 5000, size = 1000) {
+  const out = []
+  for (let from = 0; from < max; from += size) {
+    const { data, error } = await build().range(from, from + size - 1)
+    if (error) throw error
+    out.push(...data)
+    if (data.length < size) return { rows: out, truncated: false }
+  }
+  return { rows: out, truncated: true }
+}
+
+export const money = (n, cur) => {
+  if (n === null || n === undefined || n === '') return '—'
+  try { return new Intl.NumberFormat('es-MX', { style: 'currency', currency: cur || 'MXN' }).format(Number(n)) }
+  catch { return `${Number(n).toLocaleString('es-MX')} ${cur || ''}`.trim() }
+}
+/** Suma por moneda: nunca mezcla monedas. Devuelve { MXN: 10, USD: 5 }. */
+export function sumByCurrency(rows, amountOf, currencyOf) {
+  const t = {}
+  rows.forEach((r) => { const c = currencyOf(r) || '—'; t[c] = (t[c] || 0) + (Number(amountOf(r)) || 0) })
+  return t
+}
+export const moneyMap = (t) => { const k = Object.keys(t); return k.length ? k.map((c) => money(t[c], c === '—' ? undefined : c)).join(' · ') : '—' }
+
+/* ---------- Productos ---------- */
+export const listProductsFull = () => sel(supabase.from('products').select('*').order('code'))
+export const listSellableProducts = () => sel(supabase.from('products')
+  .select('id,code,name,price,currency,business_line,commercial_status').eq('is_active', true).eq('commercial_status', 'available').order('name'))
+export const listProductsLite = () => sel(supabase.from('products').select('id,code,name,business_line,is_active').order('name'))
+export async function saveProduct(id, v) {
+  const q = id ? supabase.from('products').update(v).eq('id', id) : supabase.from('products').insert(v)
+  const { data, error } = await q.select().maybeSingle()
+  if (error) throw error
+  return data
+}
+
+/* ---------- Campañas ---------- */
+export const listCampaignsFull = () => sel(supabase.from('campaigns').select('*, campaign_products(product_id)').order('name'))
+export async function saveCampaign(id, v, productIds) {
+  const q = id ? supabase.from('campaigns').update(v).eq('id', id) : supabase.from('campaigns').insert(v)
+  const { data, error } = await q.select('id').maybeSingle()
+  if (error) throw error
+  const cid = id || data?.id
+  if (!cid) throw new Error('No se obtuvo el id de la campaña (verifica permisos).')
+  try {
+    const cur = (await sel(supabase.from('campaign_products').select('product_id').eq('campaign_id', cid))).map((r) => r.product_id)
+    const add = productIds.filter((p) => !cur.includes(p)), del = cur.filter((p) => !productIds.includes(p))
+    if (add.length) { const { error: e } = await supabase.from('campaign_products').insert(add.map((p) => ({ campaign_id: cid, product_id: p }))); if (e) throw e }
+    if (del.length) { const { error: e } = await supabase.from('campaign_products').delete().eq('campaign_id', cid).in('product_id', del); if (e) throw e }
+  } catch (e) {
+    throw Object.assign(new Error('La campaña se guardó, pero no se pudieron actualizar los productos asociados: ' + explain(e) + ' Reintenta para completar la asociación.'), { campaignId: cid })
+  }
+  return cid
+}
+export const listCampaignLeads = (cid, limit = 50) => sel(supabase.from('lead_campaigns').select('leads(id,name,company,classification)').eq('campaign_id', cid).limit(limit))
+export const listCampaignSales = (cid, limit = 100) => sel(supabase.from('sales').select('*, products(name), leads(name)').eq('campaign_id', cid).order('created_at', { ascending: false }).limit(limit))
+export const listCampaignsForProduct = (productId) => sel(supabase.from('campaign_products').select('campaigns!inner(id,name,is_active)').eq('product_id', productId).eq('campaigns.is_active', true))
+  .then((r) => r.map((x) => x.campaigns))
+
+/* ---------- Oportunidades por cliente ---------- */
+export const listOpportunities = (leadId) => sel(supabase.from('lead_products')
+  .select('lead_id,product_id,stage,next_followup_at,estimated_value,currency,lost_reason,created_at,updated_at,products(id,code,name,business_line)')
+  .eq('lead_id', leadId).order('updated_at', { ascending: false }))
+export const updateProductStage = (o) => rpc('crm_update_product_stage', {
+  p_lead_id: o.leadId, p_product_id: o.productId, p_stage: o.stage, p_reason: o.reason,
+  p_next_followup_at: o.nextFollowupAt ?? null, p_estimated_value: o.estimatedValue ?? null, p_currency: o.currency ?? null })
+
+/* ---------- Ventas ---------- */
+/** Normaliza una fila de sales tolerando variaciones de nombres de columna. */
+export function saleView(r) {
+  const status = r.status
+  return { id: r.id, leadId: r.lead_id, status, cancelled: status === 'cancelled',
+    amount: r.total_amount, currency: r.currency, quantity: r.quantity, unit: r.unit_price,
+    product: r.products?.name, campaign: r.campaigns?.name, lead: r.leads?.name, notes: r.notes,
+    soldAt: r.sold_at || r.created_at,
+    seller: r.seller_id, registeredBy: r.recorded_by,
+    cancelledAt: r.cancelled_at, cancelledBy: r.cancelled_by, cancelReason: r.cancellation_reason }
+}
+export const listLeadSales = (leadId) => sel(supabase.from('sales').select('*, products(name), campaigns(name)').eq('lead_id', leadId).order('created_at', { ascending: false }).limit(100))
+export const registerSale = (a) => rpc('crm_register_sale', {
+  p_lead_id: a.leadId, p_product_id: a.productId, p_quantity: a.quantity, p_unit_price: a.unitPrice, p_currency: a.currency,
+  p_idempotency_key: a.key, p_campaign_id: a.campaignId || null, p_notes: a.notes || null })
+export const cancelSale = (saleId, reason) => rpc('crm_cancel_sale', { p_sale_id: saleId, p_reason: reason })
 
 /** Selector de cliente con búsqueda; devuelve { el, getId, setLead }. */
 export function leadPicker(host, { onChange } = {}) {

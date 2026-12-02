@@ -72,90 +72,54 @@
     return link;
   }
 
-  var crmPages = [
-    'contacts.html', 'contacts-detail.html', 'contacts-form.html',
-    'tickets.html', 'meetings.html', 'meetings-form.html', 'meetings-detail.html'
+  /* Navegación única y consistente. Los módulos heredados de la plantilla sin funcionalidad real no se exponen (sus archivos se conservan). */
+  var NAV = [
+    { href: 'index.html', label: 'Inicio', icon: 'M3 11l9-8 9 8 M5 10v10h14V10', pages: ['index.html'] },
+    { href: 'inbox.html', label: 'Chat', icon: 'M4 4h16v12H8l-4 4z M8 9h8 M8 12h5', pages: ['inbox.html'] },
+    { section: 'CRM', icon: 'M4 7h16v12H4z M4 11h16 M8 3v4 M16 3v4', items: [
+      { href: 'contacts.html', label: 'Clientes', icon: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2 M9 11a4 4 0 100-8 4 4 0 000 8 M22 21v-2a4 4 0 00-3-3.87 M16 3.13a4 4 0 010 7.75', pages: ['contacts.html', 'contacts-detail.html', 'contacts-form.html'] },
+      { href: 'tickets.html', label: 'Tickets', icon: 'M4 5h16v14H4z M4 9h16 M8 13h8 M8 16h5', pages: ['tickets.html'] },
+      { href: 'meetings.html', label: 'Citas', icon: 'M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z', pages: ['meetings.html', 'meetings-form.html', 'meetings-detail.html'] },
+      { href: 'products.html', label: 'Productos', icon: 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8', pages: ['products.html'] },
+      { href: 'campaigns.html', label: 'Campañas', icon: 'M3 11v2a1 1 0 001 1h3l5 4V6L7 10H4a1 1 0 00-1 1z M16 9a4 4 0 010 6', pages: ['campaigns.html'] }
+    ] }
   ];
 
-  /* Reuse every existing destination, but expose a compact, predictable structure. */
   function initNavigation() {
+    var brand = document.querySelector('.sb .brand');
+    if (brand) {
+      brand.setAttribute('href', 'index.html');
+      brand.innerHTML = '<span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span>';
+    }
+    var foot = document.querySelector('.sb .foot');
+    if (foot) foot.innerHTML = '<a href="../../index.html?logout=1">Cerrar sesión</a>';
+    if (document.title.indexOf('|') !== -1) document.title = document.title.split('|')[0].trim() + ' | ESCAPPARATE CRM';
+
     var nav = document.querySelector('.sb nav.nav');
     if (!nav || nav.dataset.structuralReady === 'true') return;
-
-    var originalLinks = Array.from(nav.querySelectorAll('a[href]')).map(function (link) {
-      return link.cloneNode(true);
-    });
-    var currentPath = window.location.pathname;
-    var currentBase = baseOf(currentPath);
-    var inCrm = crmPages.indexOf(currentBase) !== -1;
-    var homePath = findLink(originalLinks, 'index.html');
-    var homeHref = homePath ? homePath.getAttribute('href') : 'index.html';
-    var contactsLink = findLink(originalLinks, 'contacts.html');
-    var contactsHref = contactsLink ? contactsLink.getAttribute('href') : 'contacts.html';
-    var chatLink = findLink(originalLinks, 'inbox.html');
-    var chatHref = chatLink ? chatLink.getAttribute('href') : 'inbox.html';
-    var meetingsLink = findLink(originalLinks, 'meetings.html');
-    var meetingsHref = meetingsLink ? meetingsLink.getAttribute('href') : 'meetings.html';
-
+    var current = baseOf(window.location.pathname);
     nav.textContent = '';
     nav.setAttribute('aria-label', 'Navegación principal');
     nav.dataset.structuralReady = 'true';
 
+    function build(item) {
+      var link = makeLink(item.href, item.label, item.icon);
+      if (item.pages.indexOf(current) !== -1) link.setAttribute('aria-current', 'page');
+      return link;
+    }
     var primary = section('', 'primary-nav');
-    var home = makeLink(homeHref, 'Inicio', 'M3 11l9-8 9 8 M5 10v10h14V10');
-    var chat = makeLink(chatHref, 'Chat', 'M4 4h16v12H8l-4 4z M8 9h8 M8 12h5');
-    var crm = makeLink(contactsHref, 'CRM', 'M4 7h16v12H4z M4 11h16 M8 3v4 M16 3v4');
-    if (sameRoute(urlOf(home), currentPath)) home.setAttribute('aria-current', 'page');
-    if (currentBase === 'inbox.html') chat.setAttribute('aria-current', 'page');
-    if (inCrm) crm.setAttribute('aria-current', 'page');
-    primary.appendChild(home);
-    primary.appendChild(chat);
-    primary.appendChild(crm);
-    nav.appendChild(primary);
-
-    if (inCrm) {
-      var crmNav = section('CRM', 'crm-nav');
-      crmNav.classList.add('contextual-nav');
-      crmNav.setAttribute('aria-label', 'Secciones del CRM');
-
-      var information = section('INFORMACIÓN', 'crm-group');
-      var clients = makeLink(contactsHref, 'Clientes', 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2 M9 11a4 4 0 100-8 4 4 0 000 8 M22 21v-2a4 4 0 00-3-3.87 M16 3.13a4 4 0 010 7.75');
-      var tickets = makeLink('tickets.html', 'Tickets', 'M4 5h16v14H4z M4 9h16 M8 13h8 M8 16h5');
-      if (['contacts.html', 'contacts-detail.html', 'contacts-form.html'].indexOf(currentBase) !== -1) clients.setAttribute('aria-current', 'page');
-      if (currentBase === 'tickets.html') tickets.setAttribute('aria-current', 'page');
-      information.appendChild(clients);
-      information.appendChild(tickets);
-      crmNav.appendChild(information);
-
-      var followUp = section('SEGUIMIENTO', 'crm-group');
-      var appointments = makeLink(meetingsHref, 'Citas', 'M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z M8 14h3 M13 14h3 M8 18h3');
-      if (['meetings.html', 'meetings-form.html', 'meetings-detail.html'].indexOf(currentBase) !== -1) appointments.setAttribute('aria-current', 'page');
-      followUp.appendChild(appointments);
-      crmNav.appendChild(followUp);
-      nav.appendChild(crmNav);
-    }
-
-    /* Páginas con shell mínimo no traen el menú original: usar la lista de módulos conservados. */
-    if (!originalLinks.length) {
-      [['companies.html', 'Companies'], ['deals.html', 'Ofertas'], ['tasks.html', 'Tasks'], ['pipeline.html', 'Pipeline'],
-       ['sales-report.html', 'Sales report'], ['leaderboard.html', 'Leaderboard'], ['sales-calendar.html', 'Sales calendar'],
-       ['quote.html', 'Quote'], ['automations.html', 'Automations'], ['team.html', 'Team'],
-       ['notifications.html', 'Notifications'], ['activity.html', 'Activity log'], ['settings.html', 'Settings'],
-       ['help.html', 'Help center'], ['ui-components.html', 'UI components']].forEach(function (m) {
-        originalLinks.push(makeLink(m[0], m[1], 'M5 12h14 M12 5l7 7-7 7'));
-      });
-    }
-
-    var retained = section('MÓDULOS', 'modules-nav');
-    var excluded = ['index.html', 'contacts.html', 'meetings.html', 'inbox.html'];
-    originalLinks.forEach(function (link) {
-      var page = baseOf(urlOf(link));
-      if (excluded.indexOf(page) !== -1) return;
-      link.removeAttribute('aria-current');
-      if (sameRoute(urlOf(link), currentPath)) link.setAttribute('aria-current', 'page');
-      retained.appendChild(link);
+    NAV.forEach(function (entry) {
+      if (entry.items) return;
+      primary.appendChild(build(entry));
     });
-    if (retained.querySelector('a')) nav.appendChild(retained);
+    nav.appendChild(primary);
+    NAV.forEach(function (entry) {
+      if (!entry.items) return;
+      var group = section(entry.section, 'crm-nav');
+      group.setAttribute('aria-label', 'Secciones de ' + entry.section);
+      entry.items.forEach(function (item) { group.appendChild(build(item)); });
+      nav.appendChild(group);
+    });
   }
 
   initNavigation();

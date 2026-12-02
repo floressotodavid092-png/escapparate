@@ -18,13 +18,14 @@
 <main class="ct" id="main">
 <div class="ph"><div><div class="crumb">CRM / Seguimiento</div><h1>Citas</h1><p>Reuniones y seguimientos comerciales.</p></div><div class="row"><a class="btn pri" href="meetings-form.html">Nueva cita</a></div></div>
 <section class="card">
-  <div class="toolbar">
+  <div class="toolbar filter-bar">
     <div class="chips" role="group" aria-label="Vista"><button class="chip" type="button" data-view="upcoming" aria-pressed="true">Próximas</button><button class="chip" type="button" data-view="history" aria-pressed="false">Historial</button></div>
     <label class="inp"><span class="sr">Buscar por título</span><input id="q" type="search" placeholder="Buscar por título"></label>
     <label class="inp"><span class="sr">Responsable</span><select id="f-owner" aria-label="Responsable"><option value="">Todos los responsables</option></select></label>
     <label class="inp"><span class="sr">Estado</span><select id="f-status" aria-label="Estado"><option value="">Todos los estados</option><option value="scheduled">Programada</option><option value="confirmed">Confirmada</option><option value="completed">Completada</option><option value="cancelled">Cancelada</option></select></label>
-    <label class="inp"><span class="sr">Desde</span><input id="f-from" type="date" aria-label="Desde"></label>
-    <label class="inp"><span class="sr">Hasta</span><input id="f-to" type="date" aria-label="Hasta"></label>
+    <label class="fld"><span>Desde</span><input id="f-from" type="date"></label>
+    <label class="fld"><span>Hasta</span><input id="f-to" type="date"></label>
+    <button type="button" class="btn" id="f-clear">Limpiar filtros</button>
   </div>
   <div class="tw"><table class="contacts-table" aria-label="Citas"><thead><tr><th scope="col">Cliente</th><th scope="col">Responsable</th><th scope="col">Título</th><th scope="col">Fecha y hora</th><th scope="col">Modalidad</th><th scope="col">Ubicación / enlace</th><th scope="col">Estado</th><th scope="col">Observaciones</th><th scope="col">Acciones</th></tr></thead>
   <tbody id="rows"><tr><td colspan="9" class="state-cell loading-state">Cargando citas…</td></tr></tbody></table></div>
@@ -33,7 +34,7 @@
 </main></div></div>
 <script src="assets/js/app.js"></script>
 <script type="module">
-import { supabase, esc, explain, listSellers, fmtDateTime, LABELS, currentUserId, mountState } from '/assets/js/crm-api.js';
+import { supabase, esc, explain, listSellers, fmtDateTime, LABELS, currentUserId, mountState, getRole, isManagerRole } from '/assets/js/crm-api.js';
 const $ = (id) => document.getElementById(id);
 const PAGE = 15; let page = 1, view = 'upcoming', sellers = [], me = null, seq = 0, timer;
 const name = (id) => id === me ? 'Tú' : (sellers.find((s) => s.id === id)?.nombre || 'Asignado');
@@ -76,9 +77,11 @@ document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('clic
 ['f-owner', 'f-status', 'f-from', 'f-to'].forEach((i) => $(i).addEventListener('change', apply));
 $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 300); });
 $('pager').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b && !b.disabled) { page = Number(b.dataset.page); load(); } });
+$('f-clear').addEventListener('click', () => { ['q', 'f-owner', 'f-status', 'f-from', 'f-to'].forEach((i) => { $(i).value = ''; }); apply(); });
 (async () => {
   me = await currentUserId();
-  try { sellers = await listSellers(); $('f-owner').insertAdjacentHTML('beforeend', sellers.map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')); } catch { /* sin directorio */ }
+  if (!isManagerRole(await getRole())) $('f-owner').closest('label').hidden = true;
+  else try { sellers = await listSellers(); $('f-owner').insertAdjacentHTML('beforeend', sellers.map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')); } catch { /* sin directorio */ }
   load();
 })();
 </script>

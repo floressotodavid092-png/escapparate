@@ -106,7 +106,7 @@ export function agoISO(n, unit) {
 }
 
 /* ---------- Clientes ---------- */
-const COLS_FULL = 'id,name,company,email,phone,classification,source,empleado_id,created_at,last_interaction_at'
+const COLS_FULL = 'id,name,company,email,phone,classification,source,acquisition_channel,empleado_id,created_at,last_interaction_at'
 const COLS_LEGACY = 'id,name,company,email,classification,source,empleado_id,created_at,last_contact'
 const clean = (q) => String(q || '').replace(/[*,()%\\"':]/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -142,6 +142,8 @@ function buildLeadsQuery(f, legacy, withCount) {
   if (f.source && f.source !== 'all') q = q.eq('source', f.source)
   if (f.classification === '__none') q = q.is('classification', null)
   else if (f.classification) q = q.eq('classification', f.classification)
+  if (f.view === 'unassigned') q = q.is('empleado_id', null)
+  else if (f.view === 'mine' && f.meId) q = q.eq('empleado_id', f.meId)
   if (f.ownerIds?.length) q = q.in('empleado_id', f.ownerIds)
   if (f.createdFrom) q = q.gte('created_at', f.createdFrom + 'T00:00:00Z')
   if (f.createdTo) q = q.lte('created_at', f.createdTo + 'T23:59:59.999Z')
@@ -289,6 +291,28 @@ export function sumByCurrency(rows, amountOf, currencyOf) {
   return t
 }
 export const moneyMap = (t) => { const k = Object.keys(t); return k.length ? k.map((c) => money(t[c], c === '—' ? undefined : c)).join(' · ') : '—' }
+
+/* ---------- Importación y asignación de clientes (solo RPC) ---------- */
+Object.assign(FRIENDLY, {
+  lead_not_available: 'Este prospecto ya no está disponible; otro vendedor pudo haberlo tomado.',
+  forbidden: 'No tienes permisos para realizar esta operación.',
+  invalid_import_batch: 'El identificador del lote de importación no es válido.',
+  invalid_import_data: 'Los datos de importación no tienen el formato esperado.',
+  invalid_import_size: 'El lote debe tener entre 1 y 500 registros.',
+  import_batch_already_processed: 'Este lote ya fue procesado anteriormente.',
+  invalid_row: 'La fila no tiene un formato válido.', name_required: 'El nombre es obligatorio.', invalid_email: 'El correo no es válido.',
+  invalid_phone: 'El teléfono no es válido.', invalid_source: 'El tipo debe ser nuevo o referido.',
+  email_or_phone_exists: 'Ya existe un cliente con ese correo o teléfono.', invalid_product: 'El producto no existe o no está disponible.',
+  invalid_campaign: 'La campaña no existe o no está activa.', invalid_campaign_product: 'La campaña no corresponde al producto seleccionado.',
+  invalid_responsible: 'El responsable seleccionado no es válido.', assignment_reason_required: 'Ingresa el motivo de la asignación.',
+  invalid_lead_selection: 'La selección de clientes no es válida.', lead_not_found: 'No se encontró el cliente.',
+  no_owner_change: 'El cliente ya está asignado a ese responsable.', invalid_idempotency_key: 'La solicitud no coincide con la operación original.'
+})
+export const friendly = (code) => FRIENDLY[code] || code || ''
+export const importLeads = (rows, batchId) => rpc('crm_import_leads', { p_rows: rows, p_batch_id: batchId })
+export const listUnassignedLeads = (limit, offset) => rpc('crm_list_unassigned_leads', { p_limit: limit, p_offset: offset })
+export const claimLead = (leadId) => rpc('crm_claim_lead', { p_lead_id: leadId })
+export const assignLeadsBulk = (ids, empleadoId, reason) => rpc('crm_assign_leads_bulk', { p_lead_ids: ids, p_new_empleado_id: empleadoId, p_reason: reason })
 
 /* ---------- Productos ---------- */
 export const listProductsFull = () => sel(supabase.from('products').select('*').order('code'))

@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-ssr
+.git
+.github
+.vscode
+.idea
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+Dockerfile
+docker-compose*.yml
+docs
+escaparate-rapport-docker/docker-compose.yml

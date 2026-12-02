@@ -6,7 +6,7 @@ import { supabase, esc, explain, newKey, fmtDate, fmtDateTime, STAGES, OPEN_STAG
 
 const CURRENCIES = ['MXN', 'USD', 'EUR']
 
-function dialog(id, title, body) {
+export function dialog(id, title, body) {
   document.getElementById(id)?.remove()
   const d = document.createElement('dialog')
   d.id = id; d.className = 'crm-dialog'; d.setAttribute('aria-labelledby', id + '-t')
@@ -39,6 +39,7 @@ export async function renderOpportunities(host, ctx) {
         <td class="actions"><button class="btn" type="button" data-edit="${esc(o.product_id)}">Cambiar etapa</button>${o.stage !== 'won' ? `<button class="btn pri" type="button" data-sell="${esc(o.product_id)}">Cerrar venta</button>` : ''}</td></tr>`;
     }).join('')}</tbody></table></div>` : '<p class="hint">El cliente aún no tiene productos de interés. Agrega uno para dar seguimiento comercial.</p>')
 
+  if (ctx.unassigned) host.querySelectorAll('button').forEach((b) => { b.disabled = true; b.title = 'Asigna un responsable primero'; })
   host.querySelector('#opp-add').addEventListener('click', async () => {
     let prods = []
     try { prods = (await listProductsLite()).filter((p) => p.is_active && !rows.some((r) => r.product_id === p.id)) } catch (e) { alert(explain(e)); return }
@@ -165,6 +166,7 @@ export async function renderSales(host, ctx) {
       <td><span class="client-meta">Vendedor: ${esc(r.seller ? name(r.seller) : '—')}</span><span class="client-meta">Registró: ${esc(r.registeredBy ? name(r.registeredBy) : '—')}</span></td>
       <td>${r.cancelled ? `<span class="pill p-bad">Cancelada</span><span class="client-meta">${r.cancelledAt ? fmtDateTime(r.cancelledAt) : ''}${r.cancelledBy ? ' · por ' + esc(name(r.cancelledBy)) : ''}</span><span class="client-meta">Motivo: ${esc(r.cancelReason || '—')}</span><span class="client-meta">Importe original: ${money(r.amount, r.currency)}</span>`
         : `<span class="pill p-good">Confirmada</span>${manager ? `<br><button class="btn sm" type="button" data-cancel="${esc(r.id)}">Cancelar venta</button>` : ''}`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">Sin ventas registradas.</p>')
+  if (ctx.unassigned) host.querySelectorAll('button').forEach((b) => { b.disabled = true; b.title = 'Asigna un responsable primero'; })
   host.querySelector('#sale-new').addEventListener('click', () => openSaleDialog({ lead, onSaved: onChanged }))
   host.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => openCancelDialog(rows.find((r) => r.id === b.dataset.cancel), onChanged)))
 }

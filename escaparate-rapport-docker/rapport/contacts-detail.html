@@ -20,7 +20,7 @@
 <script src="assets/js/app.js"></script>
 <script type="module">
 import { esc, explain, getLead, listSellers, listInteractions, listLeadAppointments, listLeadTickets, listLeadProducts, listLeadCampaigns,
-  listLeadConversations, assignLead, newKey, fmtDateTime, fmtDate, channelIcon, LABELS, currentUserId, getRole, stagePill } from '/assets/js/crm-api.js';
+  listLeadConversations, assignLead, newKey, fmtDateTime, fmtDate, channelIcon, LABELS, currentUserId, getRole, isManagerRole, stagePill } from '/assets/js/crm-api.js';
 import { renderOpportunities, renderSales } from '/assets/js/crm-opportunities.js';
 import { openInteractionModal } from '/assets/js/crm-interaction-modal.js';
 
@@ -39,6 +39,7 @@ async function load() {
   try { sellers = await listSellers(); } catch { sellers = []; }
   document.title = lead.name + ' | ESCAPPARATE CRM';
   const e = encodeURIComponent(lead.id);
+  const unassigned = !lead.empleado_id, isMgr = isManagerRole(role);
   main.innerHTML = `
   <div class="ph"><div><div class="crumb"><a href="contacts.html">Clientes</a> / ${esc(lead.name)}</div><h1>${esc(lead.name)}</h1><p>${esc(lead.company || 'Sin empresa')}</p></div>
     <div class="row"><a class="btn" href="inbox.html?lead=${e}">Chat</a><a class="btn" href="contacts-form.html?id=${e}">Editar</a><button class="btn pri" id="b-int" type="button">Registrar interacción</button></div></div>
@@ -55,26 +56,32 @@ async function load() {
     <section class="card"><h2>Citas <span class="sec-actions"><a class="btn" href="meetings-form.html?lead=${e}">Nueva cita</a></span></h2><div id="s-appt">Cargando…</div></section>
     <section class="card"><h2>Tickets <span class="sec-actions"><a class="btn" href="tickets.html?lead=${e}&new=1">Nuevo ticket</a></span></h2><div id="s-tick">Cargando…</div></section>
   </div><div class="g">
-    <section class="card"><h2>Responsable comercial</h2><p id="owner-name"><b>${esc(name(lead.empleado_id))}</b></p>
-      <div class="stack"><div class="field"><label for="owner-sel">Reasignar a</label><select id="owner-sel"><option value="">Selecciona vendedor</option>${sellers.filter((s) => s.id !== lead.empleado_id).map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')}</select></div>
-      <div class="field"><label for="owner-reason">Motivo</label><input id="owner-reason" maxlength="300"></div>
-      <button class="btn" id="owner-save" type="button">Asignar</button></div><p class="dlg-msg" id="owner-msg" role="alert"></p></section>
+    <section class="card"><h2>Responsable comercial</h2><p id="owner-name"><b>${esc(lead.empleado_id ? name(lead.empleado_id) : 'Sin asignar')}</b></p>
+      ${!isMgr ? '' : `<div class="stack"><div class="field"><label for="owner-sel">${lead.empleado_id ? 'Reasignar a' : 'Asignar a'}</label><select id="owner-sel"><option value="">Selecciona vendedor</option>${sellers.filter((s) => s.id !== lead.empleado_id).map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')}</select></div>
+      <div class="field"><label for="owner-reason">Motivo (obligatorio)</label><input id="owner-reason" maxlength="300"></div>
+      <button class="btn" id="owner-save" type="button">Asignar</button></div><p class="dlg-msg" id="owner-msg" role="alert"></p>`}</section>
     <section class="card"><h2>Campañas asociadas</h2><div id="s-links">Cargando…</div></section>
     <section class="card"><h2>Conversaciones</h2><div id="s-conv">Cargando…</div></section>
   </div></div>`;
 
   const flash = sessionStorage.getItem('crm-flash');
   if (flash) { sessionStorage.removeItem('crm-flash'); const f = document.getElementById('flash'); f.textContent = flash; f.hidden = false; }
-  const ctx = { lead, role, name, onChanged: load };
+  const ctx = { lead, role, name, onChanged: load, unassigned };
+  if (unassigned) {
+    const f = document.getElementById('flash'); f.textContent = 'Este cliente no tiene responsable. Asígnalo a un vendedor antes de registrar actividades, citas, tickets, oportunidades o ventas.'; f.hidden = false; f.classList.add('warn');
+    document.getElementById('b-int').disabled = true;
+    document.querySelectorAll('a[href^="meetings-form.html"],a[href^="tickets.html?lead"][href*="new=1"]').forEach((a) => { a.removeAttribute('href'); a.classList.add('disabled'); a.setAttribute('aria-disabled', 'true'); });
+  }
   renderOpportunities(document.getElementById('s-opps'), ctx);
   renderSales(document.getElementById('s-sales'), ctx);
   document.getElementById('b-int').addEventListener('click', () => openInteractionModal({ lead, onSaved: load }));
-  document.getElementById('owner-save').addEventListener('click', async (ev) => {
-    const sel = document.getElementById('owner-sel').value, msg = document.getElementById('owner-msg');
+  document.getElementById('owner-save')?.addEventListener('click', async (ev) => {
+    const sel = document.getElementById('owner-sel').value, msg = document.getElementById('owner-msg'), why = document.getElementById('owner-reason').value.trim();
     msg.textContent = '';
     if (!sel) { msg.textContent = 'Elige un vendedor.'; return; }
+    if (!why) { msg.textContent = 'El motivo es obligatorio.'; return; }
     ev.target.disabled = true;
-    try { await assignLead(lead.id, sel, document.getElementById('owner-reason').value, newKey()); load(); }
+    try { await assignLead(lead.id, sel, why, newKey()); load(); }
     catch (err) { msg.textContent = explain(err); ev.target.disabled = false; }
   });
 

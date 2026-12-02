@@ -17,10 +17,13 @@
 <header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
 <main class="ct" id="main">
 <div class="ph"><div><div class="crumb">CRM / Información</div><h1>Clientes</h1><p>Administra y consulta tus clientes.</p></div>
-  <div class="row"><button class="btn" type="button" id="export-leads">Exportar</button><a class="btn pri" href="contacts-form.html">Crear cliente</a></div></div>
+  <div class="row"><button class="btn pri" type="button" id="import-leads" hidden>Importar Excel</button><button class="btn" type="button" id="export-leads">Exportar</button><a class="btn" href="contacts-form.html">Crear cliente</a></div></div>
+<div id="flash" class="crm-flash" role="status" hidden></div>
 <div id="legacy-banner" class="crm-pending" hidden><b>Migración pendiente.</b> Teléfono, canales y última interacción estarán disponibles al aplicar <code>docs/supabase/002-crm-migration.sql</code>.</div>
 <div class="card">
-  <div class="toolbar filter-bar">
+  <div class="chips view-tabs" id="views" role="group" aria-label="Bandeja"></div>
+  <div class="bulk-bar" id="bulk" hidden><label class="chk"><input type="checkbox" id="sel-all"><span>Seleccionar visibles</span></label><span id="sel-n" class="hint"></span><button type="button" class="btn pri sm" id="bulk-assign" disabled>Asignar seleccionados</button></div>
+  <div class="toolbar filter-bar" id="tb">
     <label class="inp grow"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="sr">Buscar cliente</span><input id="q" type="search" placeholder="Buscar por nombre, empresa, teléfono o correo" autocomplete="off"></label>
     <details class="filter-panel" id="filters"><summary>Filtros <span id="filter-count" class="hint"></span></summary>
       <div class="chips" role="group" aria-label="Origen"><button type="button" class="chip" data-source="all" aria-pressed="true">Todos</button><button type="button" class="chip" data-source="new" aria-pressed="false">Nuevos</button><button type="button" class="chip" data-source="referred" aria-pressed="false">Referidos</button></div>
@@ -46,7 +49,7 @@
     </details>
     <button type="button" class="btn" id="f-clear-top">Limpiar filtros</button>
   </div>
-  <div class="tw"><table class="contacts-table" aria-label="Lista de clientes"><thead><tr><th scope="col">Cliente</th><th scope="col">Correo electrónico</th><th scope="col">Canales</th><th scope="col">Oportunidades</th><th scope="col">Responsable</th><th scope="col">Acciones</th></tr></thead>
+  <div class="tw"><table class="contacts-table" aria-label="Lista de clientes"><thead><tr><th scope="col">Cliente</th><th scope="col">Correo electrónico</th><th scope="col">Canal</th><th scope="col">Oportunidades</th><th scope="col">Responsable</th><th scope="col">Acciones</th></tr></thead>
   <tbody id="rows"><tr><td colspan="6" class="state-cell loading-state">Cargando clientes…</td></tr></tbody></table></div>
   <div class="pager" id="pager"><span id="count" aria-live="polite">0 resultados</span></div>
 </div>
@@ -54,29 +57,30 @@
 <script src="assets/js/app.js"></script>
 <script type="module">
 import { esc, explain, searchLeads, exportLeads, validateFilters, listSellers, listClassifications, listChannelAccounts,
-  channelIcon, accountLabel, currentUserId, mountState, listProductsLite, listCampaigns, getRole, isManagerRole, STAGES, stagePill, OPEN_STAGES } from '/assets/js/crm-api.js';
+  channelIcon, accountLabel, currentUserId, mountState, listProductsLite, listCampaigns, getRole, isManagerRole, STAGES, stagePill, OPEN_STAGES, listUnassignedLeads } from '/assets/js/crm-api.js';
+import { openImportDialog, openAssignDialog, claimFlow } from '/assets/js/crm-leads-tools.js';
 import { openInteractionModal } from '/assets/js/crm-interaction-modal.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 10;
-let page = 1, rows = [], sellers = [], products = [], me = null, source = 'all', seq = 0, timer;
+let view = 'all', manager = false, selected = new Set(), page = 1, rows = [], sellers = [], products = [], me = null, source = 'all', seq = 0, timer;
 const owners = new Set(), accounts = new Set();
 
 function filters() {
   const n = (id) => ($(id).value === '' ? null : Number($(id).value));
   const a = n('f-ifrom-n'), b = n('f-ito-n');
-  return { q: $('q').value, source, classification: $('f-class').value, ownerIds: [...owners], channelAccountIds: [...accounts],
+  return { view: view === 'available' ? '' : view === 'all' ? '' : view, meId: me, q: $('q').value, source, classification: $('f-class').value, ownerIds: [...owners], channelAccountIds: [...accounts],
     createdFrom: $('f-cfrom').value, createdTo: $('f-cto').value,
     productId: $('f-prod').value, lineProductIds: lineIds(), stage: $('f-stage').value, campaignId: $('f-camp').value, saleState: $('f-sale').value,
     followFrom: $('f-ffrom').value, followTo: $('f-fto').value, overdue: $('f-overdue').checked,
     interactionFrom: a === null ? null : { n: a, unit: $('f-ifrom-u').value }, interactionTo: b === null ? null : { n: b, unit: $('f-ito-u').value } };
 }
-const sellerName = (id) => id === me ? 'Tú' : (sellers.find((s) => s.id === id)?.nombre || 'Asignado');
+const sellerName = (id) => !id ? 'Sin asignar' : id === me ? 'Tú' : (sellers.find((s) => s.id === id)?.nombre || 'Asignado');
 const pill = (c) => `<span class="pill ${c === 'Propuesta enviada' ? 'p-info' : c === 'Fuera de servicio' ? 'p-bad' : 'p-mute'}">${esc(c || 'Sin clasificar')}</span>`;
 
 const opps = (r) => {
   const l = r.lead_products || [];
-  if (!l.length) return '<span class="client-meta">—</span>';
+  if (!l.length) return '<span class="client-meta">Sin definir</span>';
   const now = Date.now();
   return l.slice(0, 4).map((o) => `<span class="opp-chip" title="${esc(o.products?.name || '')}">${esc(o.products?.name || 'Producto')} ${stagePill(o.stage)}${o.next_followup_at && OPEN_STAGES.includes(o.stage) && new Date(o.next_followup_at).getTime() < now ? '<span class="pill p-bad">Vencido</span>' : ''}</span>`).join('')
     + (l.length > 4 ? `<span class="client-meta">+${l.length - 4} más</span>` : '');
@@ -94,12 +98,12 @@ function render(total, legacy) {
   tb.innerHTML = rows.length ? rows.map((r) => {
     const seen = new Map();
     (r.conversations || []).forEach((c) => { const ca = c.channel_accounts; if (ca && !seen.has(c.channel_account_id)) seen.set(c.channel_account_id, ca); });
-    const chans = [...seen.values()].map((ca) => `<span class="chan-ico" title="${esc(ca.display_name)}">${channelIcon(ca.channels?.code)}${esc(ca.display_name)}</span>`).join('') || '<span class="client-meta">—</span>';
-    return `<tr class="lead-row"><td><a class="client-name" href="contacts-detail.html?id=${encodeURIComponent(r.id)}">${esc(r.name)}</a>
+    const chans = r.acquisition_channel ? esc(r.acquisition_channel) : '<span class="client-meta">—</span>';
+    return `<tr class="lead-row"><td>${manager ? `<input type="checkbox" class="sel" data-sel="${esc(r.id)}" ${selected.has(r.id) ? 'checked' : ''} aria-label="Seleccionar ${esc(r.name)}"> ` : ''}<a class="client-name" href="contacts-detail.html?id=${encodeURIComponent(r.id)}">${esc(r.name)}</a>
       <span class="client-phone">${esc(r.phone || (legacy ? 'Teléfono no disponible (migración pendiente)' : 'Sin teléfono'))}</span>
       <button type="button" class="pill-btn" data-classify="${esc(r.id)}" aria-label="Registrar interacción o cambiar clasificación de ${esc(r.name)}" style="border:0;background:none;padding:0;cursor:pointer">${pill(r.classification)}</button></td>
       <td>${esc(r.email || '—')}</td><td>${chans}</td><td>${opps(r)}</td><td><span class="client-meta">${esc(sellerName(r.empleado_id))}</span></td>
-      <td class="actions"><a class="btn" href="inbox.html?lead=${encodeURIComponent(r.id)}">Chat</a><a class="btn" href="contacts-detail.html?id=${encodeURIComponent(r.id)}">Ver</a></td></tr>`;
+      <td class="actions">${manager ? `<button class="btn" type="button" data-assign="${esc(r.id)}">${r.empleado_id ? 'Reasignar' : 'Asignar'}</button>` : ''}<a class="btn" href="inbox.html?lead=${encodeURIComponent(r.id)}">Chat</a><a class="btn" href="contacts-detail.html?id=${encodeURIComponent(r.id)}">Ver</a></td></tr>`;
   }).join('') : `<tr><td colspan="6" class="state-cell"><b>No se encontraron clientes</b>Ajusta la búsqueda o los filtros, o crea un cliente.</td></tr>`;
   $('count').textContent = `${total} ${total === 1 ? 'resultado' : 'resultados'}`;
   const pages = Math.max(1, Math.ceil(total / PAGE));
@@ -111,13 +115,53 @@ function render(total, legacy) {
     pg.innerHTML = btn('Anterior', page - 1, page === 1) + nums.join('') + btn('Siguiente', page + 1, page === pages);
     $('pager').appendChild(pg);
   }
-  const active = Object.entries(filters()).filter(([k, v]) => k !== 'q' && (Array.isArray(v) ? v.length : v && v !== 'all')).length;
+  const active = Object.entries(filters()).filter(([k, v]) => !['q', 'view', 'meId', 'lineProductIds'].includes(k) && (Array.isArray(v) ? v.length : v && v !== 'all')).length;
   const nAll = active + ($('q').value.trim() ? 1 : 0);
   $('filter-count').textContent = active ? `(${active})` : '';
   $('f-clear-top').textContent = nAll ? `Limpiar filtros (${nAll})` : 'Limpiar filtros';
+  syncBulk();
 }
 
+const MAIN_HEAD = document.querySelector('.contacts-table thead').innerHTML;
+const AVAIL_HEAD = '<tr><th scope="col">Cliente</th><th scope="col">Canal</th><th scope="col">Alta</th><th scope="col">Acciones</th></tr>';
+function notify(msg, isErr) { const f = $('flash'); f.textContent = msg || ''; f.hidden = !msg; f.classList.toggle('err', !!isErr); if (msg && !isErr) setTimeout(() => { if (f.textContent === msg) f.hidden = true; }, 6000); }
+function syncBulk() {
+  $('bulk').hidden = !manager || view === 'available';
+  const vis = rows.map((r) => r.id);
+  $('sel-all').checked = vis.length > 0 && vis.every((i) => selected.has(i));
+  $('sel-n').textContent = selected.size ? `${selected.size} seleccionados` : '';
+  $('bulk-assign').disabled = !selected.size;
+}
+function drawViews() {
+  const tabs = manager ? [['all', 'Todos los clientes'], ['unassigned', 'Sin asignar'], ['mine', 'Mis clientes']] : [['mine', 'Mis clientes'], ['available', 'Prospectos disponibles']];
+  $('views').innerHTML = tabs.map(([k, l]) => `<button type="button" class="chip" data-view="${k}" aria-pressed="${k === view}">${l}</button>`).join('');
+}
+async function loadAvailable() {
+  const mine = ++seq; mountState($('rows'), 'loading', 'Cargando prospectos…');
+  try {
+    const data = await listUnassignedLeads(PAGE + 1, (page - 1) * PAGE);
+    if (mine !== seq) return;
+    const more = data.length > PAGE; rows = data.slice(0, PAGE);
+    $('rows').innerHTML = rows.length ? rows.map((r) => `<tr class="lead-row"><td><b class="client-name">${esc(r.name)}</b></td><td>${r.acquisition_channel ? esc(r.acquisition_channel) : '<span class="client-meta">—</span>'}</td><td>${esc(new Date(r.created_at).toLocaleDateString('es-MX', { dateStyle: 'medium' }))}</td>
+      <td class="actions"><button class="btn pri" type="button" data-claim="${esc(r.id)}">Tomar cliente</button></td></tr>`).join('')
+      : '<tr><td colspan="4" class="state-cell"><b>No hay prospectos disponibles</b>Vuelve a consultar más tarde.</td></tr>';
+    $('count').textContent = `${rows.length} ${rows.length === 1 ? 'prospecto' : 'prospectos'} en esta página`;
+    $('pager').querySelectorAll('.pg').forEach((x) => x.remove());
+    if (page > 1 || more) { const pg = document.createElement('span'); pg.className = 'pg'; pg.innerHTML = `<button type="button" data-page="${page - 1}" ${page === 1 ? 'disabled' : ''}>Anterior</button><button type="button" aria-current="page" disabled>${page}</button><button type="button" data-page="${page + 1}" ${more ? '' : 'disabled'}>Siguiente</button>`; $('pager').appendChild(pg); }
+    if (!rows.length && page > 1) { page = 1; loadAvailable(); }
+  } catch (e) { if (mine === seq) { mountState($('rows'), 'error', `<b>No se pudieron cargar los prospectos</b>${esc(explain(e))}`); $('count').textContent = '0 resultados'; } }
+}
+function setView(v) {
+  view = v; page = 1; drawViews();
+  const avail = v === 'available';
+  $('tb').hidden = avail; $('export-leads').hidden = avail;
+  document.querySelector('.contacts-table thead').innerHTML = avail ? AVAIL_HEAD : MAIN_HEAD;
+  syncBulk(); load();
+}
+const refreshAll = (ok, err) => { selected.clear(); if (ok) notify(ok); if (err) notify(err, true); load(); };
+
 async function load() {
+  if (view === 'available') return loadAvailable();
   const err = validateFilters(filters());
   $('filter-msg').textContent = err || '';
   if (err) return;
@@ -159,6 +203,16 @@ $('f-clear').addEventListener('click', () => {
   drawOwners(); document.querySelectorAll('#f-channels input').forEach((c) => { c.checked = false; }); apply();
 });
 $('f-clear-top').addEventListener('click', () => $('f-clear').click());
+$('views').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b && b.dataset.view !== view) { selected.clear(); setView(b.dataset.view); } });
+$('import-leads').addEventListener('click', () => openImportDialog({ onDone: () => { page = 1; load(); } }));
+$('rows').addEventListener('change', (e) => { const c = e.target.closest('[data-sel]'); if (!c) return; c.checked ? selected.add(c.dataset.sel) : selected.delete(c.dataset.sel); syncBulk(); });
+$('sel-all').addEventListener('change', (e) => { rows.forEach((r) => { e.target.checked ? selected.add(r.id) : selected.delete(r.id); }); document.querySelectorAll('[data-sel]').forEach((c) => { c.checked = e.target.checked; }); syncBulk(); });
+$('bulk-assign').addEventListener('click', () => openAssignDialog({ ids: [...selected], onDone: (m) => refreshAll(m) }));
+$('rows').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-assign]'), c = e.target.closest('[data-claim]');
+  if (a) openAssignDialog({ ids: [a.dataset.assign], onDone: (m) => refreshAll(m) });
+  if (c) { const lead = rows.find((r) => r.id === c.dataset.claim); c.disabled = true; claimFlow(lead, (ok, err) => { refreshAll(ok, err); }).finally(() => { c.disabled = false; }); }
+});
 $('pager').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b && !b.disabled) { page = Number(b.dataset.page); load(); } });
 $('rows').addEventListener('click', (e) => {
   const b = e.target.closest('[data-classify]'); if (!b) return;
@@ -170,7 +224,7 @@ $('export-leads').addEventListener('click', async () => {
   try {
     const data = await exportLeads(filters());
     const head = ['Cliente', 'Empresa', 'Correo', 'Teléfono', 'Clasificación', 'Origen', 'Responsable', 'Creado', 'Última interacción'];
-    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
     const csv = [head, ...data.map((r) => [r.name, r.company, r.email, r.phone, r.classification, r.source, sellerName(r.empleado_id), r.created_at, r.last_interaction_at || ''])].map((x) => x.map(cell).join(';')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })); a.download = 'clientes.csv'; a.click(); URL.revokeObjectURL(a.href);
   } catch (e) { alert('No se pudo exportar: ' + explain(e)); } finally { btn.disabled = false; }
@@ -179,7 +233,9 @@ $('export-leads').addEventListener('click', async () => {
 (async () => {
   me = await currentUserId();
   const role = await getRole();
-  if (!isManagerRole(role)) $('owner-group').hidden = true;
+  manager = isManagerRole(role); $('import-leads').hidden = !manager;
+  view = manager ? 'all' : 'mine'; drawViews();
+  if (!manager) $('owner-group').hidden = true;
   $('f-stage').innerHTML = '<option value="">Todas</option>' + Object.entries(STAGES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   const [s, c, ch, pr, cp] = await Promise.allSettled([isManagerRole(role) ? listSellers() : Promise.resolve([]), listClassifications(), listChannelAccounts(), listProductsLite(), listCampaigns()]);
   products = pr.status === 'fulfilled' ? pr.value : [];

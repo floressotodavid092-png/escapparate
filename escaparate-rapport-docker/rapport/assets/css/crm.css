@@ -87,3 +87,13 @@
 /* Modo oscuro: app.css redefine :root más abajo y anulaba [data-theme=dark]; esta regla tiene mayor especificidad. */
 :root[data-theme=dark]{color-scheme:dark;--bg:var(--d-bg);--surface:var(--d-surface);--surface-2:var(--d-surface-2);--ink:var(--d-ink);--text:var(--d-text);--muted:var(--d-muted);--line:var(--d-line);--card-line:var(--d-line);--card-shadow:0 1px 2px rgba(0,0,0,.4);--sb-bg:var(--d-surface);--sb-text:var(--d-text);--sb-ink:var(--d-ink);--sb-line:var(--d-line);--sb-hover:var(--d-surface-2);--sb-active:color-mix(in srgb,var(--accent) 22%,var(--d-surface));--sb-active-text:#bfdbfe;--accent-soft:color-mix(in srgb,var(--accent) 22%,var(--d-surface));--accent-ink:#bfdbfe}
 :root[data-theme=dark] input,:root[data-theme=dark] select,:root[data-theme=dark] textarea{color-scheme:dark}
+
+/* Importación y asignación */
+.crm-flash.err{background:var(--bad-bg);color:var(--bad)}.crm-flash.warn{background:var(--warn-bg);color:var(--warn)}.crm-flash{margin-bottom:14px}
+.view-tabs{margin-bottom:12px}
+.bulk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.lead-row input.sel{width:auto;margin:0 6px 0 0;vertical-align:middle;accent-color:var(--accent)}
+.a.disabled,a.disabled{opacity:.5;pointer-events:none}
+.steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 12px;padding:0}.steps li{padding:4px 10px;border-radius:999px;font-size:12.5px;color:var(--muted);background:var(--surface-2)}
+.steps li.on{background:var(--accent-soft);color:var(--accent);font-weight:600}.steps li.done{color:var(--good)}
+#imp-dlg progress{height:10px;accent-color:var(--accent)}

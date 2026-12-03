@@ -18,6 +18,7 @@ export const FRIENDLY = {
   import_batch_already_processed: 'Este lote ya fue procesado.', import_batch_locked: 'El lote se está procesando en otra sesión.', import_batch_not_validated: 'Valida el lote antes de confirmar.',
   invalid_import_size: 'Máximo 500 filas por envío.', last_admin: 'La organización no puede quedarse sin administradores.', title_required: 'El título es obligatorio.',
   subject_required: 'El asunto es obligatorio.', starts_required: 'La fecha de inicio es obligatoria.', invalid_timezone: 'Zona horaria no válida.', invalid_range: 'La hora de fin debe ser posterior al inicio.',
+  currency_mismatch: 'La moneda no coincide con la del contrato; no se mezclan monedas.', contract_required: 'Selecciona el contrato al que corresponde el pago.',
   origin_owner_immutable: 'El responsable de origen no se puede modificar.', append_only_table: 'El historial es de solo lectura.',
 }
 export function explain(e) {
@@ -55,6 +56,12 @@ export const stagePill = (name, outcome) => pill(outcome === 'won' ? 'p-good' : 
 export const fmtDate = (d) => (d ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T12:00:00' : d).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' }) : '—')
 export const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
 export const money = (n, cur) => { if (n == null || n === '') return '—'; try { return new Intl.NumberFormat('es-MX', { style: 'currency', currency: cur && cur !== 'MIXTA' ? cur : 'USD' }).format(Number(n)) + (cur === 'MIXTA' ? ' (monedas mixtas)' : '') } catch { return `${n} ${cur || ''}` } }
+// Importe de una oportunidad (v_opportunities): con monedas distintas nunca se suma; se muestra desglosado por moneda.
+export const moneyOpp = (v, key) => {
+  if (v.currency !== 'MIXTA') return money(v[key + '_total'], v.currency)
+  const parts = Object.entries(v.by_currency || {}).filter(([, x]) => Number(x[key])).map(([c, x]) => money(x[key], c))
+  return parts.join(' + ') || '—'
+}
 export const agoISO = (n, unit) => { const d = new Date(); const days = unit === 'weeks' ? n * 7 : unit === 'months' ? n * 30 : n; d.setDate(d.getDate() - days); return d.toISOString() }
 export const todayISO = () => new Date().toISOString().slice(0, 10)
 

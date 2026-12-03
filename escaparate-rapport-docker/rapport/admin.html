@@ -34,7 +34,7 @@ const orgName = Object.fromEntries(B.ctx.memberships.map((m) => [m.organization_
 const S = { tab: 'equipo', org: orgs[0] }
 const TABS = [['equipo', 'Equipo y membresías'], ['proyectos', 'Organizaciones, proyectos y journey'], ['integraciones', 'Integraciones'], ['importaciones', 'Importaciones']]
 const PROV = { vambe: 'Vambe', pabbly: 'Pabbly', n8n: 'n8n', traz: 'TRAZ', crm_externo: 'CRM externo', whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', email: 'Correo' }
-const isAdmin = (org) => B.ctx.memberships.some((m) => m.role === 'admin' && m.organization_id === org)
+const isAdmin = (org) => B.ctx.memberships.some((m) => m.role === 'admin' && m.organization_id === org && !m.project_id)
 function tabs() { $('tabs').innerHTML = TABS.map(([k, t]) => `<button type="button" role="tab" class="chip" data-t="${k}" aria-selected="${k === S.tab}">${t}</button>`).join('') }
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.tab = b.dataset.t; tabs(); render() })
 async function render() { $('body').innerHTML = '<p class="state-cell loading-state">Cargando…</p>'; try { await ({ equipo, proyectos, integraciones, importaciones })[S.tab]($('body')) } catch (e) { $('body').innerHTML = `<p class="state-cell error-state">${esc(explain(e))}</p>` } }
@@ -138,7 +138,7 @@ async function integraciones(el) {
     sel(supabase.from('integration_connections').select('*').eq('organization_id', S.org).order('name')),
     sel(supabase.from('channel_accounts').select('id,display_name,external_account_id,phone_number,email_address,is_active,project_id,connection_id,channels(name)').eq('organization_id', S.org)).catch(() => []),
     sel(supabase.from('external_events').select('id,provider,event_type,status,attempts,error,received_at').eq('organization_id', S.org).order('received_at', { ascending: false }).limit(25)).catch(() => [])])
-  const adm = isAdmin(S.org) || B.ctx.memberships.some((m) => m.role === 'integraciones' && m.organization_id === S.org)
+  const adm = isAdmin(S.org) || B.ctx.memberships.some((m) => m.role === 'integraciones' && m.organization_id === S.org && !m.project_id)
   const people = (await rpc('crm_list_team', { p_org: S.org }).catch(() => ({ employees: [] }))).employees
   el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Integraciones</h2><span class="sp"></span>${orgPicker()}${adm ? '<button class="btn pri" id="nc">Nueva conexión</button>' : ''}</div>
     <p class="crm-flash warn">Esta pantalla registra la configuración. "Activa" significa habilitada en el CRM; la conexión real con Vambe, TRAZ, Meta o correo requiere el flujo n8n/webhook y credenciales guardadas fuera del navegador. Ninguna integración se considera operativa hasta verificar eventos recibidos.</p>

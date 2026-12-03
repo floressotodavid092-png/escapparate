@@ -25,7 +25,7 @@
 </main></div></div>
 <script src="assets/js/app.js"></script>
 <script type="module">
-import { $, esc, boot, rpc, sel, supabase, flash, explain, options, pager, dialog, fmtDate, money, pill, contractPill, paymentPill, CONTRACT, PAYMENT } from '/assets/js/crm2.js'
+import { $, esc, boot, rpc, sel, supabase, flash, explain, options, pager, dialog, fmtDate, money, moneyOpp, pill, contractPill, paymentPill, CONTRACT, PAYMENT } from '/assets/js/crm2.js'
 
 const B = await boot(); if (!B) throw new Error('gate')
 const TABS = [['campanas', 'Campañas'], ['productos', 'Productos y servicios'], ['contratos', 'Contratos y cobranza'], ['resultados', 'Resultados y conversión']]
@@ -107,11 +107,11 @@ async function contratos(el) {
   const pend = await sel(supabase.from('payments').select('id,amount,currency,paid_on,opportunity_id,opportunities(prospect_companies(name))').eq('status', 'to_confirm').order('paid_on').limit(20)).catch(() => [])
   el.querySelector('#pend').innerHTML = pend.length ? `<div class="crm-flash warn"><b>${pend.length} pago(s) por confirmar:</b> ${pend.map((p) => `<a href="contacts-detail.html?id=${esc(p.opportunity_id)}">${esc(p.opportunities?.prospect_companies?.name)} ${money(p.amount, p.currency)}</a>`).join(' · ')}</div>` : ''
   const draw = async () => {
-    let q = supabase.from('v_opportunities').select('id,company_name,project_name,contract_status,payment_status,agreed_total,paid_total,pending_total,currency', { count: 'exact' }).neq('contract_status', 'none').order('company_name')
+    let q = supabase.from('v_opportunities').select('id,company_name,project_name,contract_status,payment_status,agreed_total,paid_total,pending_total,currency,by_currency', { count: 'exact' }).neq('contract_status', 'none').order('company_name')
     if (el.querySelector('#k-c').value) q = q.eq('contract_status', el.querySelector('#k-c').value)
     if (el.querySelector('#k-p').value) q = q.eq('payment_status', el.querySelector('#k-p').value)
     const { data, error, count } = await q.range((S.page - 1) * SIZE, S.page * SIZE - 1); if (error) { flash(explain(error), 'err'); return }
-    el.querySelector('#k-rows').innerHTML = data.map((r) => `<tr><td><b>${esc(r.company_name)}</b><span class="client-meta">${esc(r.project_name)}</span></td><td>${contractPill(r.contract_status)}</td><td>${money(r.agreed_total, r.currency)}</td><td>${money(r.paid_total, r.currency)}</td><td>${money(r.pending_total, r.currency)}</td><td>${paymentPill(r.payment_status)}</td><td class="actions"><a class="btn sm" href="contacts-detail.html?id=${esc(r.id)}">Abrir expediente</a></td></tr>`).join('') || '<tr><td colspan="7" class="state-cell"><b>Sin contratos</b>Los contratos se registran desde el expediente (Contratos y pagos).</td></tr>'
+    el.querySelector('#k-rows').innerHTML = data.map((r) => `<tr><td><b>${esc(r.company_name)}</b><span class="client-meta">${esc(r.project_name)}</span></td><td>${contractPill(r.contract_status)}</td><td>${moneyOpp(r, 'agreed')}</td><td>${moneyOpp(r, 'paid')}</td><td>${moneyOpp(r, 'pending')}</td><td>${paymentPill(r.payment_status)}</td><td class="actions"><a class="btn sm" href="contacts-detail.html?id=${esc(r.id)}">Abrir expediente</a></td></tr>`).join('') || '<tr><td colspan="7" class="state-cell"><b>Sin contratos</b>Los contratos se registran desde el expediente (Contratos y pagos).</td></tr>'
     pager(el.querySelector('#k-pager'), { page: S.page, size: SIZE, total: count || 0, onPage: (p) => { S.page = p; draw() } })
   }
   el.querySelector('#k-go').onclick = () => { S.page = 1; draw() }; el.querySelector('#k-clear').onclick = () => { el.querySelector('#k-c').value = ''; el.querySelector('#k-p').value = ''; S.page = 1; draw() }

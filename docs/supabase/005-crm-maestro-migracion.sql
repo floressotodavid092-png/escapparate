@@ -231,13 +231,15 @@ returns boolean language sql stable security definer set search_path = public, p
       and (m.project_id is null or p_project is null or m.project_id = p_project));
 $$;
 
+-- p_project NULL = autorización ORGANIZACIONAL: solo cuentan membresías de toda la organización (project_id NULL).
+-- p_project informado = autorización por proyecto: membresía de toda la organización o de ese proyecto.
 create or replace function public.crm_has_role(p_org uuid, p_project uuid, p_roles text[])
 returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select auth.uid() is not null and exists (
     select 1 from public.memberships m
     where m.empleado_id = auth.uid() and m.is_active and m.organization_id = p_org
       and m.role = any (p_roles)
-      and (m.project_id is null or p_project is null or m.project_id = p_project));
+      and (m.project_id is null or (p_project is not null and m.project_id = p_project)));
 $$;
 
 create or replace function public.crm_is_manager(p_org uuid, p_project uuid default null)
@@ -267,6 +269,14 @@ $$;
 create or replace function public.crm_schema_version()
 returns text language sql stable security definer set search_path = public, pg_temp as $$
   select case when auth.uid() is null then null else 'crm-maestro-1' end;
+$$;
+
+-- ¿Comparte organización con otra persona? (directorio de empleados)
+create or replace function public.crm_shares_org(p_emp uuid)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select auth.uid() is not null and exists (
+    select 1 from public.memberships a join public.memberships b on b.organization_id = a.organization_id
+    where a.empleado_id = auth.uid() and a.is_active and b.empleado_id = p_emp and b.is_active);
 $$;
 
 -- Proyecto de una fila (para políticas)
@@ -501,8 +511,11 @@ create table if not exists public.payments (                     -- pagos RECIBI
   reference text,
   status text not null default 'confirmed' check (status in ('confirmed', 'to_confirm', 'cancelled')),
   recorded_by uuid,
+  idempotency_key text,
   created_at timestamptz not null default now()
 );
+alter table public.payments add column if not exists idempotency_key text;
+create unique index if not exists uq_payments_idem on public.payments (idempotency_key) where idempotency_key is not null;
 create index if not exists idx_payments_opp on public.payments (opportunity_id);
 create table if not exists public.stand_commitments (            -- compromisos comerciales (stands/módulos)
   id uuid primary key default gen_random_uuid(),
@@ -536,6 +549,8 @@ create table if not exists public.integration_connections (
   created_at timestamptz not null default now(),
   unique (organization_id, provider, name)
 );
+
+create unique index if not exists uq_pabbly_active on public.integration_connections (provider) where provider = 'pabbly' and status = 'active';
 
 create table if not exists public.external_identities (
   id uuid primary key default gen_random_uuid(),
@@ -934,8 +949,8 @@ select
   sdr.empleado_id as sdr_id, sdr.assignee_label as sdr_name,
   cl.empleado_id as closer_id, cl.assignee_label as closer_name,
   ops.empleado_id as ops_id, ops.assignee_label as ops_name,
-  (coalesce(sdr.empleado_id, cl.empleado_id) is null) as is_available,
-  ((sdr.id is not null and sdr.empleado_id is null) or (cl.id is not null and cl.empleado_id is null)) as needs_review,
+  (coalesce(sdr.empleado_id, cl.empleado_id, ops.empleado_id) is null) as is_available,
+  ((sdr.id is not null and sdr.empleado_id is null) or (cl.id is not null and cl.empleado_id is null) or (ops.id is not null and ops.empleado_id is null)) as needs_review,
   pc.full_name as contact_name, pc.email as contact_email, pc.phone as contact_phone,
   case when st.outcome <> 'open' then null
        when o.next_action_on is null then 'SIN_FECHA'
@@ -953,10 +968,9 @@ select
        else 'EN_TIEMPO' end as alert_effective,
   coalesce(ma.has, false) as has_manual_alert, ma.reason as manual_alert_reason, ma.due_on as manual_alert_due,
   coalesce(ct.status, 'none') as contract_status,
-  mo.agreed_total, mo.projected_total, mo.reference_total, mo.paid_total, mo.pending_total, mo.currency,
-  case when coalesce(mo.paid_total, 0) > 0
-         then case when coalesce(mo.agreed_total, 0) > 0 and mo.paid_total >= mo.agreed_total then 'paid' else 'partial' end
-       when coalesce(mo.pending_total, 0) > 0 then 'to_confirm'
+  mo.agreed_total, mo.projected_total, mo.reference_total, mo.paid_total, mo.pending_total, mo.currency, mo.by_currency,
+  case when mo.any_paid then case when mo.all_covered then 'paid' else 'partial' end
+       when mo.any_pending then 'to_confirm'
        else coalesce(o.reported_payment_status, 'none') end as payment_status,
   tc.touches_total, tc.touches_completed, tc.last_touch_at, tc.last_media, tc.last_outcome, tc.last_handled_by,
   (select string_agg(p.name, ', ' order by p.name) from public.opportunity_products op join public.products p on p.id = op.product_id where op.opportunity_id = o.id) as product_names
@@ -980,16 +994,28 @@ left join lateral (
   select u.s as status from unnest(array['signed', 'confirmed_in_base', 'sent', 'draft', 'not_sent', 'cancelled']) with ordinality u(s, n)
   where exists (select 1 from public.contracts k where k.opportunity_id = o.id and k.status = u.s) order by u.n limit 1) ct on true
 left join lateral (
+  -- Los importes se agrupan por moneda: nunca se suman ni se comparan monedas distintas.
   select
-    (select sum(k.agreed_amount) from public.contracts k where k.opportunity_id = o.id and k.status <> 'cancelled') as agreed_total,
-    (select sum(v.amount) from public.opportunity_valuations v where v.opportunity_id = o.id and v.kind = 'projected') as projected_total,
-    (select sum(v.amount) from public.opportunity_valuations v where v.opportunity_id = o.id and v.kind = 'catalog_reference') as reference_total,
-    (select sum(y.amount) from public.payments y where y.opportunity_id = o.id and y.status = 'confirmed') as paid_total,
-    (select sum(y.amount) from public.payments y where y.opportunity_id = o.id and y.status = 'to_confirm') as pending_total,
-    (select case when count(distinct x.currency) > 1 then 'MIXTA' else min(x.currency) end from (
-        select currency from public.contracts where opportunity_id = o.id
-        union all select currency from public.payments where opportunity_id = o.id
-        union all select currency from public.opportunity_valuations where opportunity_id = o.id) x) as currency) mo on true
+    case when count(*) = 0 then null when count(*) = 1 then max(x.cur) else 'MIXTA' end as currency,
+    case when count(*) = 1 then sum(x.agreed) end as agreed_total,
+    case when count(*) = 1 then sum(x.projected) end as projected_total,
+    case when count(*) = 1 then sum(x.reference) end as reference_total,
+    case when count(*) = 1 then sum(x.paid) end as paid_total,
+    case when count(*) = 1 then sum(x.pending) end as pending_total,
+    coalesce(bool_or(x.paid > 0), false) as any_paid,
+    coalesce(bool_or(x.pending > 0), false) as any_pending,
+    coalesce(bool_or(x.agreed > 0), false) and coalesce(bool_and(x.agreed = 0 or x.paid >= x.agreed), false) as all_covered,
+    coalesce(jsonb_object_agg(x.cur, jsonb_build_object('agreed', x.agreed, 'projected', x.projected, 'reference', x.reference, 'paid', x.paid, 'pending', x.pending)), '{}'::jsonb) as by_currency
+  from (
+    select u.cur, sum(u.agreed) agreed, sum(u.projected) projected, sum(u.reference) reference, sum(u.paid) paid, sum(u.pending) pending
+    from (
+      select k.currency cur, coalesce(k.agreed_amount, 0) agreed, 0::numeric projected, 0::numeric reference, 0::numeric paid, 0::numeric pending
+        from public.contracts k where k.opportunity_id = o.id and k.status <> 'cancelled'
+      union all select v.currency, 0, case when v.kind = 'projected' then v.amount else 0 end, case when v.kind = 'catalog_reference' then v.amount else 0 end, 0, 0
+        from public.opportunity_valuations v where v.opportunity_id = o.id
+      union all select y.currency, 0, 0, 0, case when y.status = 'confirmed' then y.amount else 0 end, case when y.status = 'to_confirm' then y.amount else 0 end
+        from public.payments y where y.opportunity_id = o.id and y.status <> 'cancelled') u
+    group by u.cur) x) mo on true
 left join lateral (
   select
     count(*) as touches_total,
@@ -1268,7 +1294,7 @@ begin
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if exists (select 1 from public.opportunity_assignments a where a.opportunity_id = o.id and a.is_current
-             and a.role in ('sdr', 'closer') and a.empleado_id is not null) then
+             and a.role in ('sdr', 'closer', 'operations') and a.empleado_id is not null) then
     raise exception 'lead_not_available' using errcode = 'P0002';
   end if;
   select nombre into v_name from public.empleados where id = auth.uid();
@@ -1289,7 +1315,9 @@ begin
   select * into o from public.opportunities where id = p_id for update;
   if not found then raise exception 'lead_not_found' using errcode = 'P0002'; end if;
   select a.empleado_id into v_cur from public.opportunity_assignments a where a.opportunity_id = o.id and a.role = p_role and a.is_current;
-  if not (public.crm_is_manager(o.organization_id, o.project_id) or (v_cur = auth.uid() and public.crm_is_member(o.organization_id, o.project_id))) then
+  -- gestor del proyecto, o quien ostenta HOY ese rol (v_cur no nulo). Sin titular actual solo reasigna un gestor.
+  if not (public.crm_is_manager(o.organization_id, o.project_id)
+          or (v_cur is not null and v_cur = auth.uid() and public.crm_is_member(o.organization_id, o.project_id))) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if not public.crm_member_eligible(p_to, o.organization_id, o.project_id, p_role) then raise exception 'invalid_responsible' using errcode = '22023'; end if;
@@ -1427,6 +1455,9 @@ begin
   if not found or not public.crm_opp_can_write(p_opp) then raise exception 'forbidden' using errcode = '42501'; end if;
   if p_status not in ('not_sent', 'draft', 'sent', 'signed', 'cancelled', 'confirmed_in_base') then raise exception 'invalid_status' using errcode = '22023'; end if;
   if p_status = 'signed' and (p_agreed is null or p_signed_on is null) then raise exception 'signed_requires_amount_and_date' using errcode = '22023'; end if;
+  if p_id is not null and exists (select 1 from public.payments y where y.contract_id = p_id and y.status <> 'cancelled' and y.currency <> upper(coalesce(p_currency, 'USD'))) then
+    raise exception 'currency_mismatch' using errcode = '22023';
+  end if;
   if p_id is null then
     insert into public.contracts (organization_id, project_id, opportunity_id, status, agreed_amount, currency, tax_included, signed_on, notes, created_by)
     values (o.organization_id, o.project_id, o.id, p_status, p_agreed, upper(coalesce(p_currency, 'USD')), p_tax, p_signed_on, p_notes, auth.uid()) returning id into v;
@@ -1443,21 +1474,35 @@ end $$;
 create or replace function public.crm_register_payment(p_opp uuid, p_contract uuid, p_amount numeric, p_currency text, p_paid_on date,
   p_method text default null, p_reference text default null, p_status text default 'confirmed', p_key text default null)
 returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
-declare o public.opportunities%rowtype; v uuid;
+declare o public.opportunities%rowtype; y public.payments%rowtype; v uuid; v_cur text := upper(coalesce(p_currency, 'USD'));
 begin
-  select * into o from public.opportunities where id = p_opp;
+  select * into o from public.opportunities where id = p_opp for update;          -- serializa los pagos de la oportunidad
   if not found or not public.crm_opp_can_write(p_opp) then raise exception 'forbidden' using errcode = '42501'; end if;
   if p_amount is null or p_amount <= 0 or p_paid_on is null then raise exception 'invalid_amount' using errcode = '22023'; end if;
   if p_status not in ('confirmed', 'to_confirm') then raise exception 'invalid_status' using errcode = '22023'; end if;
-  if p_contract is not null and not exists (select 1 from public.contracts where id = p_contract and opportunity_id = p_opp and status <> 'cancelled') then
+  if p_key is not null then
+    select * into y from public.payments where idempotency_key = p_key;
+    if found then
+      -- repetición: debe ser la MISMA solicitud (oportunidad, contrato, importe, moneda, fecha, método y referencia)
+      if y.opportunity_id is distinct from p_opp or y.contract_id is distinct from p_contract or y.amount <> p_amount or y.currency <> v_cur
+         or y.paid_on <> p_paid_on or y.method is distinct from p_method or y.reference is distinct from p_reference then
+        raise exception 'invalid_idempotency_key' using errcode = '22023';
+      end if;
+      return y.id;                                                                 -- sin segundo pago ni segundo evento
+    end if;
+  end if;
+  if p_contract is null then raise exception 'contract_required' using errcode = '22023'; end if;
+  if not exists (select 1 from public.contracts where id = p_contract and opportunity_id = p_opp and status <> 'cancelled') then
     raise exception 'contract_not_found' using errcode = 'P0002';
   end if;
-  insert into public.payments (organization_id, project_id, opportunity_id, contract_id, amount, currency, paid_on, method, reference, status, recorded_by)
-  values (o.organization_id, o.project_id, o.id, p_contract, p_amount, upper(coalesce(p_currency, 'USD')), p_paid_on, p_method, p_reference, p_status, auth.uid())
+  if exists (select 1 from public.contracts where id = p_contract and currency <> v_cur) then raise exception 'currency_mismatch' using errcode = '22023'; end if;
+  insert into public.payments (organization_id, project_id, opportunity_id, contract_id, amount, currency, paid_on, method, reference, status, recorded_by, idempotency_key)
+  values (o.organization_id, o.project_id, o.id, p_contract, p_amount, v_cur, p_paid_on, p_method, p_reference, p_status, auth.uid(), p_key)
   returning id into v;
-  perform public.crm_log(p_opp, 'payment', now(), 'Pago ' || p_status || ': ' || p_amount, null, 'manual', jsonb_build_object('payment_id', v), p_key);
+  perform public.crm_log(p_opp, 'payment', now(), 'Pago ' || p_status || ': ' || p_amount, null, 'manual', jsonb_build_object('payment_id', v), case when p_key is null then null else 'pay:' || p_key end);
   return v;
 end $$;
+
 create or replace function public.crm_cancel_payment(p_id uuid, p_reason text)
 returns void language plpgsql security definer set search_path = public, pg_temp as $$
 declare y public.payments%rowtype;
@@ -1733,7 +1778,11 @@ returns jsonb language plpgsql stable security definer set search_path = public,
 begin
   if not public.crm_has_role(p_org, null, array['admin', 'supervisor']) then raise exception 'forbidden' using errcode = '42501'; end if;
   return jsonb_build_object(
-    'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'nombre', e.nombre, 'correo', e.correo, 'numero_empleado', e.numero_empleado) order by e.nombre), '[]') from public.empleados e),
+    -- solo personas de ESTA organización o aún sin ninguna membresía (pendientes de autorizar); nunca miembros de otras organizaciones
+    'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'nombre', e.nombre, 'correo', e.correo, 'numero_empleado', e.numero_empleado) order by e.nombre), '[]')
+                  from public.empleados e
+                  where exists (select 1 from public.memberships m where m.empleado_id = e.id and m.organization_id = p_org)
+                     or not exists (select 1 from public.memberships m where m.empleado_id = e.id)),
     'memberships', (select coalesce(jsonb_agg(to_jsonb(m)), '[]') from public.memberships m where m.organization_id = p_org),
     'aliases', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'label', s.external_id, 'empleado_id', s.empleado_id, 'is_active', s.is_active)), '[]')
                 from public.seller_identities s where s.provider = 'alias' and s.organization_id = p_org));
@@ -1743,7 +1792,8 @@ create or replace function public.crm_save_membership(p_org uuid, p_project uuid
 returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
 declare v uuid;
 begin
-  if not public.crm_has_role(p_org, null, array['admin']) then raise exception 'forbidden' using errcode = '42501'; end if;
+  -- membresía de toda la organización: exige admin organizacional; de un proyecto: basta admin de ese proyecto
+  if not public.crm_has_role(p_org, p_project, array['admin']) then raise exception 'forbidden' using errcode = '42501'; end if;
   if p_project is not null and public.crm_project_org(p_project) is distinct from p_org then raise exception 'invalid_project' using errcode = '22023'; end if;
   if not exists (select 1 from public.empleados where id = p_empleado) then raise exception 'invalid_responsible' using errcode = '22023'; end if;
   -- no permitir que la organización se quede sin administradores
@@ -1805,10 +1855,33 @@ begin
   return jsonb_build_object('batch_id', b.id, 'staged', v_n, 'existing', false);
 end $$;
 
+-- Identidad inequívoca dentro de la organización: la empresa se reconoce por nombre normalizado ÚNICO; el contacto, solo dentro de esa empresa,
+-- por correo/teléfono (o por nombre si la fila no trae medios de contacto). Más de una coincidencia = ambigua (revisión humana).
+create or replace function public.crm_import_identity(p_org uuid, p_company text, p_contact text, p_emails jsonb, p_phones jsonb)
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_n int; v_co uuid; v_cn int; v_ct uuid; v_has_points boolean;
+begin
+  select count(*), min(id::text)::uuid into v_n, v_co from public.prospect_companies where organization_id = p_org and normalized_name = public.crm_norm(p_company);
+  if v_n > 1 then return jsonb_build_object('ambiguous', true, 'reason', 'company_name_matches_' || v_n); end if;
+  if v_n = 0 then return jsonb_build_object('ambiguous', false); end if;
+  v_has_points := jsonb_array_length(coalesce(p_emails, '[]')) > 0 or jsonb_array_length(coalesce(p_phones, '[]')) > 0;
+  select count(*), min(x.contact_id::text)::uuid into v_cn, v_ct from (
+    select distinct cp.contact_id from public.contact_points cp join public.contacts ct on ct.id = cp.contact_id
+    where ct.company_id = v_co and cp.organization_id = p_org
+      and ((cp.kind = 'email' and cp.normalized_value in (select lower(btrim(e)) from jsonb_array_elements_text(coalesce(p_emails, '[]')) e))
+        or (cp.kind in ('phone', 'whatsapp') and exists (select 1 from jsonb_array_elements_text(coalesce(p_phones, '[]')) ph
+              where length(regexp_replace(ph, '\D', '', 'g')) >= 7 and right(cp.normalized_value, 10) = right(regexp_replace(ph, '\D', '', 'g'), 10))))) x;
+  if v_cn = 0 and not v_has_points and public.crm_norm(p_contact) is not null then
+    select count(*), min(id::text)::uuid into v_cn, v_ct from public.contacts where company_id = v_co and public.crm_norm(full_name) = public.crm_norm(p_contact);
+  end if;
+  if v_cn > 1 then return jsonb_build_object('ambiguous', true, 'reason', 'contact_matches_' || v_cn); end if;
+  return jsonb_build_object('ambiguous', false, 'company_id', v_co, 'contact_id', v_ct);
+end $$;
+
 create or replace function public.crm_import_validate(p_batch uuid)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare b public.import_batches%rowtype; r public.import_rows%rowtype; c jsonb; i jsonb; v_issues jsonb; v_sev text; v_stage uuid; v_status text;
-        v_counts jsonb;
+        v_counts jsonb; v_id jsonb;
 begin
   select * into b from public.import_batches where id = p_batch for update;
   if not found or not public.crm_is_manager(b.organization_id, b.project_id) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -1830,6 +1903,15 @@ begin
       end if;
     else
       v_issues := v_issues || jsonb_build_array(jsonb_build_object('severity', 'warning', 'code', 'source_id_missing', 'field', 'ID registro', 'message', 'Sin identificador de origen: la reimportación no será idempotente para esta fila'));
+    end if;
+    if public.crm_norm(c->>'company') is not null then
+      v_id := public.crm_import_identity(b.organization_id, c->>'company', c->>'contact_name', c->'emails', c->'phones');
+      if (v_id->>'ambiguous')::boolean then
+        v_issues := v_issues || jsonb_build_array(jsonb_build_object('severity', 'warning', 'code', 'identity_ambiguous', 'field', 'Empresa / contacto', 'message', 'Varias coincidencias (' || (v_id->>'reason') || '): requiere revisión, no se importa'));
+        if v_status = 'valid' then v_status := 'conflict'; end if;
+      elsif v_id->>'company_id' is not null then
+        v_issues := v_issues || jsonb_build_array(jsonb_build_object('severity', 'info', 'code', case when v_id->>'contact_id' is not null then 'contact_reused' else 'company_reused' end, 'field', 'Empresa', 'message', 'Se reutiliza la empresa' || case when v_id->>'contact_id' is not null then ' y el contacto' else '' end || ' existentes; la oportunidad se crea de forma independiente'));
+      end if;
     end if;
     foreach v_sev in array array['sdr', 'closer'] loop
       if public.crm_norm(c->>v_sev) is not null and public.crm_resolve_member(b.organization_id, b.project_id, c->>v_sev, v_sev) is null then
@@ -1911,7 +1993,7 @@ returns uuid language plpgsql security definer set search_path = public, pg_temp
 declare
   r public.import_rows%rowtype; b public.import_batches%rowtype; c jsonb; v_tz text; v_stage uuid; v_def_temp text; v_co uuid; v_ct uuid; v_dm uuid; v_opp uuid;
   v_sdr uuid; v_clo uuid; t jsonb; v_prod uuid; v_when timestamptz; v_media text; v_out text; v_n int := 0; v_basis text; v_amt numeric; v_cstat text;
-  v_origin uuid; v_origin_label text; e text;
+  v_origin uuid; v_origin_label text; e text; v_ident jsonb; v_reuse boolean := false; v_cn int;
 begin
   select * into r from public.import_rows where id = p_row_id;
   select * into b from public.import_batches where id = r.batch_id;
@@ -1928,22 +2010,32 @@ begin
   v_clo := public.crm_resolve_member(b.organization_id, b.project_id, c->>'closer', 'closer');
   v_origin := v_sdr; v_origin_label := nullif(btrim(c->>'sdr'), '');
 
-  insert into public.prospect_companies (organization_id, name, sector, data_origin, source_batch_id, source_ref, created_by)
-  values (b.organization_id, btrim(c->>'company'), nullif(btrim(c->>'sector'), ''), 'import', b.id, r.source_record_id, b.created_by) returning id into v_co;
-
-  if public.crm_norm(c->>'contact_name') is not null or jsonb_array_length(coalesce(c->'emails', '[]')) > 0 or jsonb_array_length(coalesce(c->'phones', '[]')) > 0 then
+  v_ident := public.crm_import_identity(b.organization_id, c->>'company', c->>'contact_name', c->'emails', c->'phones');
+  if (v_ident->>'ambiguous')::boolean then raise exception 'identity_ambiguous: %', v_ident->>'reason'; end if;
+  v_co := nullif(v_ident->>'company_id', '')::uuid; v_ct := nullif(v_ident->>'contact_id', '')::uuid; v_reuse := v_ct is not null;
+  if v_co is null then
+    insert into public.prospect_companies (organization_id, name, sector, data_origin, source_batch_id, source_ref, created_by)
+    values (b.organization_id, btrim(c->>'company'), nullif(btrim(c->>'sector'), ''), 'import', b.id, r.source_record_id, b.created_by) returning id into v_co;
+  end if;
+  if v_ct is null and (public.crm_norm(c->>'contact_name') is not null or jsonb_array_length(coalesce(c->'emails', '[]')) > 0 or jsonb_array_length(coalesce(c->'phones', '[]')) > 0) then
     insert into public.contacts (organization_id, company_id, full_name, data_origin, source_batch_id)
     values (b.organization_id, v_co, nullif(btrim(c->>'contact_name'), ''), 'import', b.id) returning id into v_ct;
+  end if;
+  if v_ct is not null then      -- a un contacto reutilizado solo se le agregan medios que le falten (sin cambiar su principal)
     insert into public.contact_points (organization_id, contact_id, kind, value, normalized_value, is_primary)
-    select b.organization_id, v_ct, 'email', x.v, lower(x.v), x.n = 1 from jsonb_array_elements_text(coalesce(c->'emails', '[]')) with ordinality x(v, n)
+    select b.organization_id, v_ct, 'email', x.v, lower(x.v), (not v_reuse) and x.n = 1 from jsonb_array_elements_text(coalesce(c->'emails', '[]')) with ordinality x(v, n)
     where x.v ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' on conflict do nothing;
     insert into public.contact_points (organization_id, contact_id, kind, value, normalized_value, is_primary)
-    select b.organization_id, v_ct, 'phone', x.v, regexp_replace(x.v, '\D', '', 'g'), x.n = 1 from jsonb_array_elements_text(coalesce(c->'phones', '[]')) with ordinality x(v, n)
+    select b.organization_id, v_ct, 'phone', x.v, regexp_replace(x.v, '\D', '', 'g'), (not v_reuse) and x.n = 1 from jsonb_array_elements_text(coalesce(c->'phones', '[]')) with ordinality x(v, n)
     where length(regexp_replace(x.v, '\D', '', 'g')) >= 7 on conflict do nothing;
   end if;
   if public.crm_norm(c->>'decision_maker') is not null then
-    insert into public.contacts (organization_id, company_id, full_name, data_origin, source_batch_id)
-    values (b.organization_id, v_co, btrim(c->>'decision_maker'), 'import', b.id) returning id into v_dm;
+    select count(*), min(id::text)::uuid into v_cn, v_dm from public.contacts where company_id = v_co and public.crm_norm(full_name) = public.crm_norm(c->>'decision_maker');
+    if v_cn > 1 then raise exception 'identity_ambiguous: decision_maker_matches_%', v_cn; end if;
+    if v_dm is null then
+      insert into public.contacts (organization_id, company_id, full_name, data_origin, source_batch_id)
+      values (b.organization_id, v_co, btrim(c->>'decision_maker'), 'import', b.id) returning id into v_dm;
+    end if;
   end if;
 
   insert into public.opportunities (organization_id, project_id, company_id, journey_stage_id, origin_lot, origin_kind, esg_motivator, legacy_control,
@@ -2280,35 +2372,78 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- 21. Pabbly: leads se conserva como bandeja de entrada; el trigger NUNCA bloquea el alta
--- ---------------------------------------------------------------------------
+-- Pabbly: leads se conserva como bandeja de entrada. La conexión Pabbly activa es ÚNICA (índice uq_pabbly_active);
+-- si no existe, no tiene proyecto o hay ambigüedad, el prospecto NO se pierde: queda en leads, se registra el error
+-- recuperable en audit_log y se reprocesa con crm_reprocess_pabbly_leads().
+create or replace function public.crm_intake_lead(p_lead_id uuid)
+returns uuid language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  l public.leads%rowtype; cn public.integration_connections%rowtype; v_n int; v_co uuid; v_ct uuid; v_opp uuid; v_stage uuid;
+  v_email text; v_digits text; v_phone text; v_name text;
+begin
+  select * into l from public.leads where id = p_lead_id for update;
+  if not found then return null; end if;
+  if l.opportunity_id is not null then return l.opportunity_id; end if;
+  select count(*) into v_n from public.integration_connections where provider = 'pabbly' and status = 'active';
+  if v_n <> 1 then raise exception 'pabbly_connection_unresolved: % conexiones Pabbly activas (se requiere exactamente 1)', v_n; end if;
+  select * into cn from public.integration_connections where provider = 'pabbly' and status = 'active';
+  if cn.project_id is null then raise exception 'pabbly_connection_without_project'; end if;
+  select js.id into v_stage from public.journey_stages js join public.journeys j on j.id = js.journey_id
+  where j.project_id = cn.project_id and j.is_default and js.is_active order by js.sort_order limit 1;
+  if v_stage is null then raise exception 'journey_not_configured'; end if;
+  v_name := coalesce(nullif(btrim(l.company), ''), nullif(btrim(l.name), ''));
+  if v_name is null then raise exception 'lead_without_name'; end if;
+  v_email := nullif(lower(btrim(l.email)), '');
+  if v_email is not null and v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then v_email := null; end if;
+  v_phone := nullif(btrim(to_jsonb(l)->>'phone'), ''); v_digits := regexp_replace(coalesce(v_phone, ''), '\D', '', 'g');
+
+  -- 1) contacto existente en la MISMA organización (correo o teléfono verificados; solo si es único)
+  select count(*), min(q.contact_id::text)::uuid into v_n, v_ct from (
+    select distinct cp.contact_id from public.contact_points cp
+    where cp.organization_id = cn.organization_id
+      and ((v_email is not null and cp.kind = 'email' and cp.normalized_value = v_email)
+        or (length(v_digits) >= 7 and cp.kind in ('phone', 'whatsapp') and right(cp.normalized_value, 10) = right(v_digits, 10)))) q;
+  if v_n = 1 then
+    select company_id into v_co from public.contacts where id = v_ct;
+  else
+    v_ct := null;
+    -- 2) empresa existente por nombre normalizado en la organización (la más antigua)
+    select id into v_co from public.prospect_companies where organization_id = cn.organization_id and normalized_name = public.crm_norm(v_name) order by created_at, id limit 1;
+    if v_co is null then
+      insert into public.prospect_companies (organization_id, name, data_origin, source_ref) values (cn.organization_id, left(v_name, 180), 'pabbly', l.id::text) returning id into v_co;
+    end if;
+    insert into public.contacts (organization_id, company_id, full_name, data_origin) values (cn.organization_id, v_co, nullif(btrim(l.name), ''), 'pabbly') returning id into v_ct;
+    if v_email is not null then insert into public.contact_points (organization_id, contact_id, kind, value, normalized_value, is_primary) values (cn.organization_id, v_ct, 'email', v_email, v_email, true); end if;
+    if length(v_digits) >= 7 then insert into public.contact_points (organization_id, contact_id, kind, value, normalized_value, is_primary) values (cn.organization_id, v_ct, 'phone', v_phone, v_digits, true); end if;
+  end if;
+  if v_co is null then raise exception 'contact_without_company'; end if;
+
+  insert into public.opportunities (organization_id, project_id, company_id, journey_stage_id, lead_id, origin_kind, entered_crm_on, data_origin, source_record_id, notes)
+  values (cn.organization_id, cn.project_id, v_co, v_stage, l.id, case when l.source = 'referred' then 'referred' else 'new' end, current_date, 'pabbly', 'pabbly:' || l.id::text, nullif(btrim(l.notes), ''))
+  returning id into v_opp;
+  insert into public.opportunity_contacts values (v_opp, v_ct, 'primary');
+  insert into public.opportunity_stage_history (opportunity_id, from_stage_id, to_stage_id, reason, source) values (v_opp, null, v_stage, 'Alta por Pabbly', 'pabbly');
+  if l.empleado_id is not null and public.crm_member_eligible(l.empleado_id, cn.organization_id, cn.project_id, 'sdr') then
+    insert into public.opportunity_assignments (opportunity_id, role, empleado_id, assignee_label, source)
+    values (v_opp, 'sdr', l.empleado_id, (select nombre from public.empleados where id = l.empleado_id), 'integration');
+  end if;
+  update public.leads set opportunity_id = v_opp where id = l.id;
+  update public.integration_connections set last_event_at = now() where id = cn.id;
+  return v_opp;
+end $$;
+
 create or replace function public.crm_leads_intake()
 returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
-declare cn public.integration_connections%rowtype; v_co uuid; v_ct uuid; v_opp uuid; v_stage uuid; v_name text; v_email text; v_digits text;
 begin
   begin
-    select * into cn from public.integration_connections where provider = 'pabbly' and status = 'active' and project_id is not null order by created_at limit 1;
-    if not found then return null; end if;                 -- sin conexión configurada: el lead queda en la bandeja sin procesar
-    select js.id into v_stage from public.journey_stages js join public.journeys j on j.id = js.journey_id where j.project_id = cn.project_id and j.is_default order by js.sort_order limit 1;
-    if v_stage is null then return null; end if;
-    v_email := nullif(lower(btrim(new.email)), '');
-    v_digits := regexp_replace(coalesce((to_jsonb(new)->>'phone'), ''), '\D', '', 'g');
-    insert into public.prospect_companies (organization_id, name, data_origin, source_ref) values (cn.organization_id, left(coalesce(nullif(btrim(new.company), ''), new.name), 180), 'pabbly', new.id::text) returning id into v_co;
-    insert into public.contacts (organization_id, company_id, full_name, data_origin) values (cn.organization_id, v_co, nullif(btrim(new.name), ''), 'pabbly') returning id into v_ct;
-    if v_email is not null and v_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then insert into public.contact_points (organization_id, contact_id, kind, value, normalized_value, is_primary) values (cn.organization_id, v_ct, 'email', v_email, v_email, true); end if;
-    if length(v_digits) >= 7 then insert into public.contact_points (organization_id, contact_id, kind, value, normalized_value, is_primary) values (cn.organization_id, v_ct, 'phone', to_jsonb(new)->>'phone', v_digits, true); end if;
-    insert into public.opportunities (organization_id, project_id, company_id, journey_stage_id, lead_id, origin_kind, entered_crm_on, data_origin, source_record_id, notes)
-    values (cn.organization_id, cn.project_id, v_co, v_stage, new.id, case when new.source = 'referred' then 'referred' else 'new' end, current_date, 'pabbly', 'pabbly:' || new.id::text, nullif(btrim(new.notes), ''))
-    returning id into v_opp;
-    insert into public.opportunity_contacts values (v_opp, v_ct, 'primary');
-    insert into public.opportunity_stage_history (opportunity_id, from_stage_id, to_stage_id, reason, source) values (v_opp, null, v_stage, 'Alta por Pabbly', 'pabbly');
-    if new.empleado_id is not null and public.crm_member_eligible(new.empleado_id, cn.organization_id, cn.project_id, 'sdr') then
-      insert into public.opportunity_assignments (opportunity_id, role, empleado_id, assignee_label, source)
-      values (v_opp, 'sdr', new.empleado_id, (select nombre from public.empleados where id = new.empleado_id), 'integration');
-    end if;
-    update public.leads set opportunity_id = v_opp where id = new.id;
+    perform public.crm_intake_lead(new.id);          -- subtransacción: un fallo no revierte el alta de Pabbly
   exception when others then
-    raise warning 'crm_leads_intake: %', sqlerrm;          -- jamás romper el alta de Pabbly
+    begin
+      insert into public.audit_log (organization_id, action, entity, entity_id, detail)
+      values (null, 'pabbly_intake_error', 'lead', new.id, jsonb_build_object('error', left(sqlerrm, 300), 'recoverable', true));
+    exception when others then
+      raise warning 'crm_leads_intake: %', sqlerrm;
+    end;
   end;
   return null;
 end $$;
@@ -2316,6 +2451,24 @@ do $$ begin
   if not exists (select 1 from pg_trigger where tgname = 'trg_leads_intake' and tgrelid = 'public.leads'::regclass) then
     create trigger trg_leads_intake after insert on public.leads for each row execute function public.crm_leads_intake();
   end if;
+end $$;
+
+-- Reproceso de prospectos que quedaron sin oportunidad (solo administrador organizacional)
+create or replace function public.crm_reprocess_pabbly_leads(p_limit integer default 200)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare r record; v_ok int := 0; v_fail int := 0; v_org uuid;
+begin
+  select organization_id into v_org from public.integration_connections where provider = 'pabbly' and status = 'active' limit 1;
+  if v_org is null or not public.crm_has_role(v_org, null, array['admin']) then raise exception 'forbidden' using errcode = '42501'; end if;
+  for r in select id from public.leads where opportunity_id is null order by created_at limit least(greatest(p_limit, 1), 1000) loop
+    begin
+      perform public.crm_intake_lead(r.id); v_ok := v_ok + 1;
+    exception when others then
+      v_fail := v_fail + 1;
+      insert into public.audit_log (organization_id, action, entity, entity_id, detail) values (v_org, 'pabbly_intake_error', 'lead', r.id, jsonb_build_object('error', left(sqlerrm, 300), 'recoverable', true));
+    end;
+  end loop;
+  return jsonb_build_object('linked', v_ok, 'failed', v_fail);
 end $$;
 
 -- Cambios de clasificación en leads (Pabbly/legado): registro seguro, sin fallar nunca
@@ -2369,6 +2522,36 @@ begin
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
+
+-- Tablas heredadas sustituidas (siguen existiendo hasta 006): se anulan sus políticas antiguas (usaban funciones/roles globales) y se cierra el acceso.
+do $$
+declare t text; pol record;
+begin
+  foreach t in array array['lead_products', 'lead_campaigns', 'lead_classifications', 'lead_external_identities', 'sales', 'user_roles', 'project_members', 'campaign_products_legacy'] loop
+    if to_regclass('public.' || t) is not null then
+      for pol in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
+        execute format('drop policy %I on public.%I', pol.policyname, t);
+      end loop;
+      execute format('alter table public.%I enable row level security', t);
+      execute format('revoke all on public.%I from public, anon, authenticated', t);
+    end if;
+  end loop;
+  -- Directorio de empleados: solo la propia fila o personas que comparten organización (las políticas INSERT/UPDATE no se tocan)
+  for pol in select policyname, cmd from pg_policies where schemaname = 'public' and tablename = 'empleados' loop
+    if pol.cmd = 'SELECT' then execute format('drop policy %I on public.empleados', pol.policyname);
+    elsif pol.cmd = 'ALL' then raise notice 'empleados: la política ALL "%" también concede lectura; revisarla manualmente', pol.policyname;
+    end if;
+  end loop;
+  if not (select relrowsecurity from pg_class where oid = 'public.empleados'::regclass) then
+    -- RLS estaba desactivado: se activa y se conserva el registro/edición de la propia fila
+    alter table public.empleados enable row level security;
+    execute 'drop policy if exists crm_empleados_insert_own on public.empleados';
+    execute 'create policy crm_empleados_insert_own on public.empleados for insert to authenticated with check (id = auth.uid())';
+    execute 'drop policy if exists crm_empleados_update_own on public.empleados';
+    execute 'create policy crm_empleados_update_own on public.empleados for update to authenticated using (id = auth.uid()) with check (id = auth.uid())';
+  end if;
+end $$;
+create policy crm_empleados_select on public.empleados for select to authenticated using (id = auth.uid() or public.crm_shares_org(id));
 
 create policy crm_org_select on public.organizations for select to authenticated using (public.crm_is_member(id));
 create policy crm_org_update on public.organizations for update to authenticated using (public.crm_has_role(id, null, array['admin'])) with check (public.crm_has_role(id, null, array['admin']));
@@ -2470,17 +2653,11 @@ begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'crm\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f.sig);
-    if f.proname = any (array['crm_role', 'crm_is_staff', 'crm_is_member', 'crm_has_role', 'crm_is_manager', 'crm_opp_access', 'crm_opp_can_write', 'crm_conv_access',
-        'crm_project_org', 'crm_schema_version', 'crm_my_context', 'crm_list_assignable', 'crm_filter_ids', 'crm_search_opportunities', 'crm_list_available',
-        'crm_assign_opportunities', 'crm_claim_opportunity', 'crm_reassign_opportunity', 'crm_set_stage', 'crm_register_touch', 'crm_set_next_action',
-        'crm_set_temperature', 'crm_alert_create', 'crm_alert_resolve', 'crm_set_products', 'crm_save_valuation', 'crm_save_contract', 'crm_register_payment',
-        'crm_cancel_payment', 'crm_confirm_payment', 'crm_save_stand', 'crm_create_client', 'crm_save_appointment', 'crm_save_ticket', 'crm_conversation_action',
-        'crm_queue_message', 'crm_review_draft', 'crm_report_summary', 'crm_list_team', 'crm_save_membership', 'crm_save_alias', 'crm_import_stage',
-        'crm_import_validate', 'crm_import_preview', 'crm_import_issues', 'crm_import_cancel', 'crm_import_retry', 'crm_import_commit']) then
+    -- EXECUTE por FIRMA EXACTA (no por nombre): las sobrecargas heredadas con el mismo nombre quedan sin privilegios.
+    if replace(f.sig::text, 'public.', '') = any (array['crm_role()', 'crm_is_staff()', 'crm_is_member(uuid,uuid)', 'crm_has_role(uuid,uuid,text[])', 'crm_is_manager()', 'crm_is_manager(uuid,uuid)', 'crm_opp_access(uuid)', 'crm_opp_can_write(uuid)', 'crm_conv_access(uuid)', 'crm_shares_org(uuid)', 'crm_project_org(uuid)', 'crm_schema_version()', 'crm_my_context()', 'crm_list_assignable(uuid,text)', 'crm_filter_ids(jsonb,uuid[])', 'crm_search_opportunities(jsonb,integer,integer)', 'crm_list_available(jsonb,integer,integer)', 'crm_assign_opportunities(jsonb,uuid[],integer,uuid,text,text,boolean,text)', 'crm_claim_opportunity(uuid,text)', 'crm_reassign_opportunity(uuid,text,uuid,text)', 'crm_set_stage(uuid,uuid,text)', 'crm_register_touch(uuid,timestamp with time zone,boolean,text,text,text,uuid,text,date,text)', 'crm_set_next_action(uuid,text,date)', 'crm_set_temperature(uuid,text,text)', 'crm_alert_create(uuid,text,date)', 'crm_alert_resolve(uuid)', 'crm_set_products(uuid,uuid[])', 'crm_save_valuation(uuid,text,numeric,text,boolean,text)', 'crm_save_contract(uuid,uuid,text,numeric,text,boolean,date,text)', 'crm_register_payment(uuid,uuid,numeric,text,date,text,text,text,text)', 'crm_cancel_payment(uuid,text)', 'crm_confirm_payment(uuid)', 'crm_save_stand(uuid,uuid,text,integer,text[],text)', 'crm_create_client(uuid,text,text,text,text,text,uuid,uuid,text,text,boolean)', 'crm_save_appointment(uuid,uuid,text,timestamp without time zone,text,timestamp without time zone,text,text,text,text,uuid,text,text)', 'crm_save_ticket(uuid,uuid,text,text,text,uuid,text)', 'crm_conversation_action(uuid,text,uuid,uuid)', 'crm_queue_message(uuid,text)', 'crm_review_draft(uuid,text,text)', 'crm_report_summary(uuid,date,date)', 'crm_list_team(uuid)', 'crm_save_membership(uuid,uuid,uuid,text,text[],boolean)', 'crm_save_alias(uuid,text,uuid,boolean)', 'crm_import_stage(uuid,text,text,text,jsonb,uuid)', 'crm_import_validate(uuid)', 'crm_import_preview(uuid,integer,integer,text)', 'crm_import_issues(uuid)', 'crm_import_cancel(uuid)', 'crm_import_retry(uuid)', 'crm_import_commit(uuid,integer)', 'crm_reprocess_pabbly_leads(integer)']) then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
-    if f.proname = any (array['crm_agent_find', 'crm_agent_register_touch', 'crm_agent_ingest_lead', 'crm_agent_ingest_message', 'crm_agent_acquire',
-        'crm_agent_release', 'crm_agent_draft_reply']) then
+    if replace(f.sig::text, 'public.', '') = any (array['crm_agent_find(uuid,text,text,text)', 'crm_agent_register_touch(uuid,text,text,text,uuid,jsonb)', 'crm_agent_ingest_lead(uuid,text,jsonb)', 'crm_agent_ingest_message(uuid,text,jsonb)', 'crm_agent_acquire(uuid,text,integer)', 'crm_agent_release(uuid,text)', 'crm_agent_draft_reply(uuid,text,text)']) then
       execute format('grant execute on function %s to service_role', f.sig);
     end if;
   end loop;

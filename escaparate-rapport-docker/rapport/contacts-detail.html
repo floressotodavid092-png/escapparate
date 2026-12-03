@@ -26,7 +26,7 @@
 </main></div></div>
 <script src="assets/js/app.js"></script>
 <script type="module">
-import { $, esc, boot, rpc, sel, supabase, flash, explain, dialog, options, newKey, fmtDate, fmtDateTime, money, tempPill, alertPill, contractPill, paymentPill, stagePill,
+import { $, esc, boot, rpc, sel, supabase, flash, explain, dialog, options, newKey, fmtDate, fmtDateTime, money, moneyOpp, tempPill, alertPill, contractPill, paymentPill, stagePill,
   TEMPS, CONTRACT, PAYMENT, MEDIA, OUTCOME, ITYPE, HANDLED, SKILLS, todayISO } from '/assets/js/crm2.js'
 
 const B = await boot(); if (!B) throw new Error('gate')
@@ -180,10 +180,10 @@ async function dinero(el) {
     sel(supabase.from('payments').select('*').eq('opportunity_id', id).order('paid_on', { ascending: false })),
     sel(supabase.from('stand_commitments').select('*').eq('opportunity_id', id))])
   const v = D.v
-  el.innerHTML = `<div class="kpi-grid"><div class="kpi-card"><div class="kh">Proyectado</div><div class="kv">${money(v.projected_total, v.currency)}</div><div class="kn">Estimación; no es venta</div></div>
-    <div class="kpi-card"><div class="kh">Referencia de catálogo</div><div class="kv">${money(v.reference_total, v.currency)}</div><div class="kn">Precio de lista; no es venta</div></div>
-    <div class="kpi-card"><div class="kh">Pactado</div><div class="kv">${money(v.agreed_total, v.currency)}</div><div class="kn">Contratos no cancelados</div></div>
-    <div class="kpi-card"><div class="kh">Pagado</div><div class="kv">${money(v.paid_total, v.currency)}</div><div class="kn">${paymentPill(v.payment_status)}</div></div></div>
+  el.innerHTML = `<div class="kpi-grid"><div class="kpi-card"><div class="kh">Proyectado</div><div class="kv">${moneyOpp(v, 'projected')}</div><div class="kn">Estimación; no es venta</div></div>
+    <div class="kpi-card"><div class="kh">Referencia de catálogo</div><div class="kv">${moneyOpp(v, 'reference')}</div><div class="kn">Precio de lista; no es venta</div></div>
+    <div class="kpi-card"><div class="kh">Pactado</div><div class="kv">${moneyOpp(v, 'agreed')}</div><div class="kn">Contratos no cancelados</div></div>
+    <div class="kpi-card"><div class="kh">Pagado</div><div class="kv">${moneyOpp(v, 'paid')}</div><div class="kn">${paymentPill(v.payment_status)}</div></div></div>
     <div class="grid2" style="margin-top:16px"><div class="card"><div class="filter-bar"><h2 style="margin:0">Valoraciones</h2><span class="sp"></span>${canWrite() ? '<button class="btn sm" id="b-val">Agregar</button>' : ''}</div>
       ${vals.map((x) => `<p>${x.kind === 'projected' ? 'Proyectado' : 'Referencia de catálogo'}: <b>${money(x.amount, x.currency)}</b> <span class="hint">${fmtDate(x.created_at)} ${esc(x.note || '')}</span></p>`).join('') || '<p class="empty-note">Sin valoraciones.</p>'}</div>
     <div class="card"><div class="filter-bar"><h2 style="margin:0">Compromisos de stand</h2><span class="sp"></span>${canWrite() ? '<button class="btn sm" id="b-stand">Agregar</button>' : ''}</div>
@@ -213,7 +213,7 @@ function contractDialog(c) {
   submit(d, (f) => rpc('crm_save_contract', { p_opp: id, p_id: c?.id || null, p_status: f.status, p_agreed: f.amount === '' ? null : Number(f.amount), p_currency: f.cur, p_tax: !!f.tax, p_signed_on: f.signed || null, p_notes: f.notes || null }))
 }
 function payDialog(cts) {
-  const d = dialog('Registrar pago recibido', `<form class="form"><div class="field"><label>Contrato</label><select name="ct">${options(cts.filter((c) => c.status !== 'cancelled').map((c) => [c.id, `${CONTRACT[c.status]} · ${money(c.agreed_amount, c.currency)}`]), '')}</select></div>
+  const d = dialog('Registrar pago recibido', `<form class="form"><div class="field"><label>Contrato</label><select name="ct" required>${options(cts.filter((c) => c.status !== 'cancelled').map((c) => [c.id, `${CONTRACT[c.status]} · ${money(c.agreed_amount, c.currency)}`]), '', 'Selecciona el contrato…')}</select><p class="hint">El pago debe estar en la misma moneda del contrato; no se mezclan monedas.</p></div>
     <div class="inline"><div class="field"><label>Importe *</label><input name="amount" type="number" step="0.01" min="0.01" required></div><div class="field"><label>Moneda</label><input name="cur" value="USD" maxlength="3"></div></div>
     <div class="inline"><div class="field"><label>Fecha *</label><input type="date" name="paid" value="${todayISO()}" required></div><div class="field"><label>Estado</label><select name="st"><option value="confirmed">Confirmado</option><option value="to_confirm">Por confirmar</option></select></div></div>
     <div class="inline"><div class="field"><label>Método</label><input name="method"></div><div class="field"><label>Referencia</label><input name="ref"></div></div><div class="filter-actions"><button class="btn pri" type="submit">Registrar</button></div></form>`)

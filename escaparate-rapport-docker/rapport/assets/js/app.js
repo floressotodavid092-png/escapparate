@@ -76,13 +76,12 @@
   var NAV = [
     { href: 'index.html', label: 'Inicio', icon: 'M3 11l9-8 9 8 M5 10v10h14V10', pages: ['index.html'] },
     { href: 'inbox.html', label: 'Chat', icon: 'M4 4h16v12H8l-4 4z M8 9h8 M8 12h5', pages: ['inbox.html'] },
-    { section: 'CRM', icon: 'M4 7h16v12H4z M4 11h16 M8 3v4 M16 3v4', items: [
-      { href: 'contacts.html', label: 'Clientes', icon: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2 M9 11a4 4 0 100-8 4 4 0 000 8 M22 21v-2a4 4 0 00-3-3.87 M16 3.13a4 4 0 010 7.75', pages: ['contacts.html', 'contacts-detail.html', 'contacts-form.html'] },
-      { href: 'tickets.html', label: 'Tickets', icon: 'M4 5h16v14H4z M4 9h16 M8 13h8 M8 16h5', pages: ['tickets.html'] },
-      { href: 'meetings.html', label: 'Citas', icon: 'M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z', pages: ['meetings.html', 'meetings-form.html', 'meetings-detail.html'] },
-      { href: 'products.html', label: 'Productos', icon: 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8', pages: ['products.html'] },
-      { href: 'campaigns.html', label: 'Campañas', icon: 'M3 11v2a1 1 0 001 1h3l5 4V6L7 10H4a1 1 0 00-1 1z M16 9a4 4 0 010 6', pages: ['campaigns.html'] }
-    ] }
+    { href: 'contacts.html', label: 'Clientes', icon: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2 M9 11a4 4 0 100-8 4 4 0 000 8 M22 21v-2a4 4 0 00-3-3.87 M16 3.13a4 4 0 010 7.75', pages: ['contacts.html', 'contacts-detail.html'] },
+    { href: 'pipeline.html', label: 'Journey comercial', icon: 'M3 6h6v4H3z M15 6h6v4h-6z M9 8h6 M3 14h6v4H3z M15 14h6v4h-6z M9 16h6', pages: ['pipeline.html'] },
+    { href: 'meetings.html', label: 'Agenda', icon: 'M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z', pages: ['meetings.html'] },
+    { href: 'tickets.html', label: 'Tickets', icon: 'M4 5h16v14H4z M4 9h16 M8 13h8 M8 16h5', pages: ['tickets.html'] },
+    { href: 'marketing.html', label: 'Marketing y ventas', icon: 'M3 11v2a1 1 0 001 1h3l5 4V6L7 10H4a1 1 0 00-1 1z M16 9a4 4 0 010 6', pages: ['marketing.html'] },
+    { href: 'admin.html', label: 'Administración', icon: 'M12 15a3 3 0 100-6 3 3 0 000 6z M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z', pages: ['admin.html'] }
   ];
 
   function initNavigation() {
@@ -109,7 +108,6 @@
     }
     var primary = section('', 'primary-nav');
     NAV.forEach(function (entry) {
-      if (entry.items) return;
       primary.appendChild(build(entry));
     });
     nav.appendChild(primary);

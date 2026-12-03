@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marketing y ventas | ESCAPPARATE CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/crm.css">
+<script type="module" src="/assets/js/auth-guard.js"></script>
+</head>
+<body data-app="rapport">
+<div class="app">
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="index.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
+<div class="main">
+<header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
+<main class="ct" id="main">
+<div class="ph"><div><div class="crumb">CRM / Marketing y ventas</div><h1>Marketing y ventas</h1><p>Campañas, productos y servicios, contratos, cobranza y resultados.</p></div>
+  <div class="row"></div></div>
+<div id="flash" class="crm-flash" role="status" hidden></div>
+<div class="chips tabs" id="tabs" role="tablist" aria-label="Secciones"></div>
+<div class="card" id="body"><p class="state-cell loading-state">Cargando…</p></div>
+
+</main></div></div>
+<script src="assets/js/app.js"></script>
+<script type="module">
+import { $, esc, boot, rpc, sel, supabase, flash, explain, options, pager, dialog, fmtDate, money, pill, contractPill, paymentPill, CONTRACT, PAYMENT } from '/assets/js/crm2.js'
+
+const B = await boot(); if (!B) throw new Error('gate')
+const TABS = [['campanas', 'Campañas'], ['productos', 'Productos y servicios'], ['contratos', 'Contratos y cobranza'], ['resultados', 'Resultados y conversión']]
+const S = { tab: new URLSearchParams(location.search).get('t') || 'campanas', page: 1 }
+const STATUS = { available: 'Disponible', pending_validation: 'Pendiente de validación', in_development: 'En desarrollo', discontinued: 'Descontinuado' }
+const orgOf = (pid) => B.projects.find((p) => p.id === pid)?.organization_id
+function tabs() { $('tabs').innerHTML = TABS.map(([k, t]) => `<button type="button" role="tab" class="chip" data-t="${k}" aria-selected="${k === S.tab}">${t}</button>`).join('') }
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.tab = b.dataset.t; S.page = 1; tabs(); render() })
+async function render() { $('body').innerHTML = '<p class="state-cell loading-state">Cargando…</p>'; try { await ({ campanas, productos, contratos, resultados })[S.tab]($('body')) } catch (e) { $('body').innerHTML = `<p class="state-cell error-state">${esc(explain(e))}</p>` } }
+
+/* ---------- Campañas ---------- */
+async function campanas(el) {
+  const [camps, links, rep] = await Promise.all([
+    sel(supabase.from('campaigns').select('id,name,description,is_active,starts_on,ends_on,project_id,organization_id,projects(name)').order('name')),
+    sel(supabase.from('campaign_products').select('campaign_id,product_id,products(name)')), rpc('crm_report_summary', { p_project: null, p_from: null, p_to: null })])
+  const by = Object.fromEntries(rep.by_campaign.map((c) => [c.campaign, c]))
+  el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Campañas</h2><span class="sp"></span>${B.manager ? '<button class="btn pri" id="new">Nueva campaña</button>' : ''}</div><div class="tw"><table class="contacts-table"><thead><tr><th>Campaña</th><th>Proyecto</th><th>Vigencia</th><th>Productos</th><th>Oportunidades</th><th>Contratos firmados</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${camps.map((c) => `<tr><td><b>${esc(c.name)}</b><span class="client-meta">${esc(c.description || '')}</span></td><td>${esc(c.projects?.name || '—')}</td><td>${fmtDate(c.starts_on)} – ${fmtDate(c.ends_on)}</td>
+      <td>${esc(links.filter((l) => l.campaign_id === c.id).map((l) => l.products.name).join(', ') || 'Sin productos')}</td><td>${by[c.name]?.opportunities ?? 0}</td><td>${by[c.name]?.signed ?? 0}</td><td>${pill(c.is_active ? 'p-good' : 'p-mute', c.is_active ? 'Activa' : 'Inactiva')}</td>
+      <td class="actions">${B.manager ? `<button class="btn sm" data-e="${esc(c.id)}">Editar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="state-cell"><b>Sin campañas</b>Crea la primera para medir resultados por campaña.</td></tr>'}</tbody></table></div>`
+  const open = async (c) => {
+    const prods = await sel(supabase.from('products').select('id,name').eq('is_active', true).order('name'))
+    const cur = new Set(links.filter((l) => l.campaign_id === c?.id).map((l) => l.product_id))
+    const d = dialog(c ? 'Editar campaña' : 'Nueva campaña', `<form class="form"><div class="field"><label>Nombre *</label><input name="name" required value="${esc(c?.name || '')}"></div>
+      <div class="field"><label>Proyecto *</label><select name="project" ${c ? 'disabled' : ''}>${options(B.projects.filter((p) => B.projectManager(p.id)).map((p) => [p.id, p.name]), c?.project_id)}</select></div>
+      <div class="field"><label>Descripción</label><input name="desc" value="${esc(c?.description || '')}"></div><div class="inline"><div class="field"><label>Inicio</label><input type="date" name="from" value="${esc(c?.starts_on || '')}"></div><div class="field"><label>Fin</label><input type="date" name="to" value="${esc(c?.ends_on || '')}"></div></div>
+      <div class="field"><label class="lbl">Productos y servicios <small>(opcional)</small></label><div class="prod-pick">${prods.map((p) => `<label class="pick"><input type="checkbox" name="p" value="${esc(p.id)}" ${cur.has(p.id) ? 'checked' : ''}><span><b>${esc(p.name)}</b></span></label>`).join('')}</div></div>
+      <label class="chk"><input type="checkbox" name="active" ${c?.is_active === false ? '' : 'checked'}><span>Activa</span></label><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+    d.body.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); const fd = new FormData(e.target); const f = Object.fromEntries(fd); const ids = fd.getAll('p')
+      try {
+        const row = { name: f.name.trim(), description: f.desc || null, starts_on: f.from || null, ends_on: f.to || null, is_active: !!f.active }
+        let cid = c?.id
+        if (c) await sel(supabase.from('campaigns').update(row).eq('id', c.id).select('id'))
+        else { const proj = f.project; cid = (await sel(supabase.from('campaigns').insert({ ...row, project_id: proj, organization_id: orgOf(proj) }).select('id')))[0].id }
+        const curIds = [...cur]; const add = ids.filter((x) => !curIds.includes(x)), del = curIds.filter((x) => !ids.includes(x))
+        if (add.length) await sel(supabase.from('campaign_products').insert(add.map((p) => ({ campaign_id: cid, product_id: p }))).select())
+        if (del.length) await sel(supabase.from('campaign_products').delete().eq('campaign_id', cid).in('product_id', del).select())
+        d.close(); flash('Campaña guardada'); render()
+      } catch (err) { d.msg(explain(err)) }
+    }
+  }
+  el.querySelector('#new')?.addEventListener('click', () => open(null))
+  el.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => open(camps.find((c) => c.id === b.dataset.e))))
+}
+
+/* ---------- Productos y servicios ---------- */
+async function productos(el) {
+  const rows = await sel(supabase.from('products').select('*').order('name'))
+  el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Productos y servicios</h2><span class="sp"></span>${B.manager ? '<button class="btn pri" id="new">Nuevo producto</button>' : ''}</div>
+    <p class="hint">Lo que se vende. Los precios son de catálogo y nunca cuentan como venta confirmada. Una oportunidad puede existir sin producto definido.</p>
+    <div class="tw"><table class="contacts-table prod-table"><thead><tr><th>Código</th><th>Producto o servicio</th><th>Tipo</th><th>Línea</th><th>Precio de catálogo</th><th>Estado comercial</th><th>Activo</th><th></th></tr></thead><tbody>
+    ${rows.map((p) => `<tr><td class="mono">${esc(p.code || '—')}</td><td><b>${esc(p.name)}</b><span class="client-meta">${esc(p.description || '')}</span></td><td>${esc(p.kind || '—')}</td><td>${esc(p.business_line || '—')}</td><td>${p.price != null ? money(p.price, p.currency) : '<span class="client-meta">Sin precio</span>'}</td>
+      <td>${pill(p.commercial_status === 'available' ? 'p-good' : 'p-mute', STATUS[p.commercial_status] || p.commercial_status || '—')}</td><td>${pill(p.is_active ? 'p-good' : 'p-mute', p.is_active ? 'Activo' : 'Inactivo')}</td>
+      <td class="actions">${B.manager ? `<button class="btn sm" data-e="${esc(p.id)}">Editar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="state-cell">Sin productos</td></tr>'}</tbody></table></div>`
+  const open = (p) => {
+    const d = dialog(p ? 'Editar producto' : 'Nuevo producto', `<form class="form"><div class="inline"><div class="field"><label>Código</label><input name="code" value="${esc(p?.code || '')}"></div><div class="field"><label>Nombre *</label><input name="name" required value="${esc(p?.name || '')}"></div></div>
+      <div class="field"><label>Descripción</label><input name="desc" value="${esc(p?.description || '')}"></div>
+      <div class="inline"><div class="field"><label>Tipo</label><select name="kind">${options([['producto', 'Producto'], ['servicio', 'Servicio']], p?.kind, '—')}</select></div><div class="field"><label>Línea o proyecto</label><input name="line" value="${esc(p?.business_line || '')}"></div></div>
+      <div class="inline"><div class="field"><label>Precio de catálogo</label><input type="number" step="0.01" min="0" name="price" value="${esc(p?.price ?? '')}"></div><div class="field"><label>Moneda</label><input name="cur" maxlength="3" value="${esc(p?.currency || 'USD')}"></div></div>
+      <div class="field"><label>Estado comercial</label><select name="st">${options(Object.entries(STATUS), p?.commercial_status || 'available')}</select></div>
+      <label class="chk"><input type="checkbox" name="active" ${p?.is_active === false ? '' : 'checked'}><span>Activo</span></label><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+    d.body.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target))
+      const row = { code: f.code || null, name: f.name.trim(), description: f.desc || null, kind: f.kind || null, business_line: f.line || null, price: f.price === '' ? null : Number(f.price), currency: f.cur?.toUpperCase() || null, commercial_status: f.st, is_active: !!f.active }
+      try { if (p) await sel(supabase.from('products').update(row).eq('id', p.id).select('id')); else await sel(supabase.from('products').insert({ ...row, organization_id: B.projects[0].organization_id }).select('id')); d.close(); flash('Producto guardado'); render() } catch (err) { d.msg(explain(err)) }
+    }
+  }
+  el.querySelector('#new')?.addEventListener('click', () => open(null))
+  el.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => open(rows.find((p) => p.id === b.dataset.e))))
+}
+
+/* ---------- Contratos y cobranza ---------- */
+async function contratos(el) {
+  const SIZE = 15
+  el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Contratos y cobranza</h2><span class="sp"></span><label class="fld">Contrato<select id="k-c">${options(Object.entries(CONTRACT).filter(([k]) => k !== 'none'), '', 'Todos')}</select></label>
+    <label class="fld">Pago<select id="k-p">${options(Object.entries(PAYMENT), '', 'Todos')}</select></label><button class="btn pri" id="k-go">Buscar</button><button class="btn" id="k-clear">Limpiar filtros</button></div>
+    <div id="pend"></div><div class="tw"><table class="contacts-table"><thead><tr><th>Cliente</th><th>Contrato</th><th>Pactado</th><th>Cobrado</th><th>Por confirmar</th><th>Pago</th><th></th></tr></thead><tbody id="k-rows"></tbody></table></div><div class="pager" id="k-pager"></div>`
+  const pend = await sel(supabase.from('payments').select('id,amount,currency,paid_on,opportunity_id,opportunities(prospect_companies(name))').eq('status', 'to_confirm').order('paid_on').limit(20)).catch(() => [])
+  el.querySelector('#pend').innerHTML = pend.length ? `<div class="crm-flash warn"><b>${pend.length} pago(s) por confirmar:</b> ${pend.map((p) => `<a href="contacts-detail.html?id=${esc(p.opportunity_id)}">${esc(p.opportunities?.prospect_companies?.name)} ${money(p.amount, p.currency)}</a>`).join(' · ')}</div>` : ''
+  const draw = async () => {
+    let q = supabase.from('v_opportunities').select('id,company_name,project_name,contract_status,payment_status,agreed_total,paid_total,pending_total,currency', { count: 'exact' }).neq('contract_status', 'none').order('company_name')
+    if (el.querySelector('#k-c').value) q = q.eq('contract_status', el.querySelector('#k-c').value)
+    if (el.querySelector('#k-p').value) q = q.eq('payment_status', el.querySelector('#k-p').value)
+    const { data, error, count } = await q.range((S.page - 1) * SIZE, S.page * SIZE - 1); if (error) { flash(explain(error), 'err'); return }
+    el.querySelector('#k-rows').innerHTML = data.map((r) => `<tr><td><b>${esc(r.company_name)}</b><span class="client-meta">${esc(r.project_name)}</span></td><td>${contractPill(r.contract_status)}</td><td>${money(r.agreed_total, r.currency)}</td><td>${money(r.paid_total, r.currency)}</td><td>${money(r.pending_total, r.currency)}</td><td>${paymentPill(r.payment_status)}</td><td class="actions"><a class="btn sm" href="contacts-detail.html?id=${esc(r.id)}">Abrir expediente</a></td></tr>`).join('') || '<tr><td colspan="7" class="state-cell"><b>Sin contratos</b>Los contratos se registran desde el expediente (Contratos y pagos).</td></tr>'
+    pager(el.querySelector('#k-pager'), { page: S.page, size: SIZE, total: count || 0, onPage: (p) => { S.page = p; draw() } })
+  }
+  el.querySelector('#k-go').onclick = () => { S.page = 1; draw() }; el.querySelector('#k-clear').onclick = () => { el.querySelector('#k-c').value = ''; el.querySelector('#k-p').value = ''; S.page = 1; draw() }
+  draw()
+}
+
+/* ---------- Resultados ---------- */
+async function resultados(el) {
+  el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Resultados y conversión</h2><span class="sp"></span><label class="fld">Proyecto<select id="r-p">${options(B.projects.map((p) => [p.id, p.name]), '', 'Todos')}</select></label><label class="fld">Desde<input type="date" id="r-f"></label><label class="fld">Hasta<input type="date" id="r-t"></label><button class="btn pri" id="r-go">Buscar</button><button class="btn" id="r-clear">Limpiar filtros</button></div><div id="r-out"></div>`
+  const draw = async () => {
+    const r = await rpc('crm_report_summary', { p_project: el.querySelector('#r-p').value || null, p_from: el.querySelector('#r-f').value || null, p_to: el.querySelector('#r-t').value || null })
+    const stage = (n) => (r.by_stage.find((s) => s.stage === n)?.n) || 0; const total = r.opportunities || 1
+    const funnel = [['Oportunidades', r.opportunities], ['Con algún toque completo', r.opportunities - r.never_contacted], ['Con respuesta o más', ['Con respuesta', 'Interesado / calificado', 'Reunión closer', 'Propuesta enviada', 'Negociación', 'Aceptado', 'Contrato enviado', 'Contrato firmado', 'Pago parcial / pendiente', 'Pagado'].reduce((n, s) => n + stage(s), 0)],
+      ['Contrato firmado', (r.contracts.signed || 0) + (r.contracts.confirmed_in_base || 0)], ['Pagado', r.payments.paid || 0]]
+    el.querySelector('#r-out').innerHTML = `<div class="dash-cols"><div class="card dcard"><h2>Embudo de conversión</h2><ul class="fn">${funnel.map(([l, n]) => `<li><span class="fn-l">${esc(l)}</span><span class="fn-t"><i style="width:${Math.round((n / total) * 100)}%"></i></span><span class="fn-v">${n}</span></li>`).join('')}</ul>
+      <p class="hint">Conversión a contrato: ${Math.round((funnel[3][1] / total) * 1000) / 10}% · a pago completo: ${Math.round((funnel[4][1] / total) * 1000) / 10}%</p></div>
+      <div class="card dcard"><h2>Importes por concepto</h2>${r.money.map((m) => `<div class="cmp"><div><span>Proyectado</span><b>${money(m.projected || 0, m.currency)}</b></div><div><span>Ref. de catálogo</span><b>${money(m.catalog_reference || 0, m.currency)}</b></div><div><span>Pactado</span><b>${money(m.agreed || 0, m.currency)}</b></div><div><span>Cobrado</span><b>${money(m.paid || 0, m.currency)}</b></div></div>`).join('') || '<p class="empty-note">Sin importes registrados.</p>'}
+        <p class="hint">Los precios de catálogo y proyecciones no son ventas confirmadas.</p></div></div>
+      <div class="dash-cols"><div class="card dcard"><h2>Por campaña</h2><table class="contacts-table"><thead><tr><th>Campaña</th><th>Oportunidades</th><th>Firmados</th></tr></thead><tbody>${r.by_campaign.map((c) => `<tr><td>${esc(c.campaign)}</td><td>${c.opportunities}</td><td>${c.signed}</td></tr>`).join('') || '<tr><td colspan="3" class="state-cell">Sin oportunidades asociadas a campañas</td></tr>'}</tbody></table></div>
+      <div class="card dcard"><h2>Por SDR</h2><table class="contacts-table"><thead><tr><th>SDR</th><th>Oportunidades</th><th>Toques completos</th></tr></thead><tbody>${r.by_owner.map((o) => `<tr><td>${esc(o.name)}</td><td>${o.opportunities}</td><td>${o.touches}</td></tr>`).join('')}</tbody></table></div></div>`
+  }
+  el.querySelector('#r-go').onclick = draw; el.querySelector('#r-clear').onclick = () => { ['r-p', 'r-f', 'r-t'].forEach((i) => { el.querySelector('#' + i).value = '' }); draw() }
+  draw()
+}
+tabs(); render()
+
+</script>
+</body>
+</html>

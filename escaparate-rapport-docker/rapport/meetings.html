@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Citas | ESCAPPARATE CRM</title>
+<title>Agenda | ESCAPPARATE CRM</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/app.css">
@@ -12,78 +12,81 @@
 </head>
 <body data-app="rapport">
 <div class="app">
-<aside class="sb" aria-label="Navegación principal"><a class="brand" href="contacts.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="index.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
 <div class="main">
 <header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
 <main class="ct" id="main">
-<div class="ph"><div><div class="crumb">CRM / Seguimiento</div><h1>Citas</h1><p>Reuniones y seguimientos comerciales.</p></div><div class="row"><a class="btn pri" href="meetings-form.html">Nueva cita</a></div></div>
-<section class="card">
-  <div class="toolbar filter-bar">
-    <div class="chips" role="group" aria-label="Vista"><button class="chip" type="button" data-view="upcoming" aria-pressed="true">Próximas</button><button class="chip" type="button" data-view="history" aria-pressed="false">Historial</button></div>
-    <label class="inp"><span class="sr">Buscar por título</span><input id="q" type="search" placeholder="Buscar por título"></label>
-    <label class="inp"><span class="sr">Responsable</span><select id="f-owner" aria-label="Responsable"><option value="">Todos los responsables</option></select></label>
-    <label class="inp"><span class="sr">Estado</span><select id="f-status" aria-label="Estado"><option value="">Todos los estados</option><option value="scheduled">Programada</option><option value="confirmed">Confirmada</option><option value="completed">Completada</option><option value="cancelled">Cancelada</option></select></label>
-    <label class="fld"><span>Desde</span><input id="f-from" type="date"></label>
-    <label class="fld"><span>Hasta</span><input id="f-to" type="date"></label>
-    <button type="button" class="btn" id="f-clear">Limpiar filtros</button>
-  </div>
-  <div class="tw"><table class="contacts-table" aria-label="Citas"><thead><tr><th scope="col">Cliente</th><th scope="col">Responsable</th><th scope="col">Título</th><th scope="col">Fecha y hora</th><th scope="col">Modalidad</th><th scope="col">Ubicación / enlace</th><th scope="col">Estado</th><th scope="col">Observaciones</th><th scope="col">Acciones</th></tr></thead>
-  <tbody id="rows"><tr><td colspan="9" class="state-cell loading-state">Cargando citas…</td></tr></tbody></table></div>
-  <div class="pager" id="pager"><span id="count" aria-live="polite">0 resultados</span></div>
-</section>
+<div class="ph"><div><div class="crumb">CRM / Agenda</div><h1>Agenda</h1><p>Citas y reuniones comerciales.</p></div>
+  <div class="row"><button class="btn pri" type="button" id="act-new">Nueva cita</button></div></div>
+<div id="flash" class="crm-flash" role="status" hidden></div>
+<div class="card">
+  <div class="filter-bar"><label class="inp grow"><span class="sr">Buscar</span><input id="a-q" type="search" placeholder="Buscar por título o cliente"></label>
+    <label class="fld">Estado<select id="a-status"><option value="">Todos</option><option value="scheduled">Programada</option><option value="confirmed">Confirmada</option><option value="completed">Completada</option><option value="cancelled">Cancelada</option></select></label>
+    <label class="fld">Responsable<select id="a-emp"><option value="">Todos</option></select></label>
+    <label class="fld">Desde<input type="date" id="a-from"></label><label class="fld">Hasta<input type="date" id="a-to"></label>
+    <button class="btn pri" id="a-apply" type="button">Buscar</button><button class="btn" id="a-clear" type="button">Limpiar filtros</button></div>
+  <div class="tw"><table class="contacts-table" aria-label="Citas"><thead><tr><th>Fecha y hora</th><th>Cita</th><th>Cliente</th><th>Responsable</th><th>Estado</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="6" class="state-cell loading-state">Cargando…</td></tr></tbody></table></div>
+  <div class="pager" id="pager"></div>
+</div>
+
 </main></div></div>
 <script src="assets/js/app.js"></script>
 <script type="module">
-import { supabase, esc, explain, listSellers, fmtDateTime, LABELS, currentUserId, mountState, getRole, isManagerRole } from '/assets/js/crm-api.js';
-const $ = (id) => document.getElementById(id);
-const PAGE = 15; let page = 1, view = 'upcoming', sellers = [], me = null, seq = 0, timer;
-const name = (id) => id === me ? 'Tú' : (sellers.find((s) => s.id === id)?.nombre || 'Asignado');
-const stCls = { scheduled: 'p-info', confirmed: 'p-good', completed: 'p-mute', cancelled: 'p-bad' };
+import { $, esc, boot, rpc, sel, supabase, flash, explain, options, pager, dialog, newKey, fmtDateTime, pill } from '/assets/js/crm2.js'
+
+const B = await boot(); if (!B) throw new Error('gate')
+const SIZE = 15
+const ST = { scheduled: ['Programada', 'p-info'], confirmed: ['Confirmada', 'p-good'], completed: ['Completada', 'p-mute'], cancelled: ['Cancelada', 'p-bad'] }
+const S = { page: 1, people: new Map(), rows: [] }
+for (const p of B.projects) { try { (await rpc('crm_list_assignable', { p_project: p.id })).forEach((x) => S.people.set(x.id, x.nombre)) } catch { /* sin permiso */ } }
+$('a-emp').innerHTML = options([...S.people.entries()], '', 'Todos')
 
 async function load() {
-  const mine = ++seq; mountState($('rows'), 'loading', 'Cargando citas…');
-  const now = new Date().toISOString();
+  $('rows').innerHTML = '<tr><td colspan="6" class="state-cell loading-state">Cargando…</td></tr>'
   try {
-    let q = supabase.from('appointments').select('id,lead_id,empleado_id,title,starts_at,timezone,modality,location,meeting_url,status,notes,leads(id,name)', { count: 'exact' });
-    if (view === 'upcoming') q = q.gte('starts_at', now).in('status', ['scheduled', 'confirmed']).order('starts_at', { ascending: true });
-    else q = q.or(`starts_at.lt.${now},status.in.(completed,cancelled)`).order('starts_at', { ascending: false });
-    const t = $('q').value.replace(/[*,()%\\"':]/g, ' ').trim();
-    if (t) q = q.ilike('title', `%${t}%`);
-    if ($('f-owner').value) q = q.eq('empleado_id', $('f-owner').value);
-    if ($('f-status').value) q = q.eq('status', $('f-status').value);
-    if ($('f-from').value) q = q.gte('starts_at', new Date($('f-from').value + 'T00:00:00').toISOString());
-    if ($('f-to').value) q = q.lte('starts_at', new Date($('f-to').value + 'T23:59:59').toISOString());
-    const from = (page - 1) * PAGE;
-    const { data, error, count } = await q.range(from, from + PAGE - 1);
-    if (error) throw error;
-    if (mine !== seq) return;
-    $('rows').innerHTML = data.length ? data.map((a) => `<tr><td><a class="client-name" href="contacts-detail.html?id=${encodeURIComponent(a.lead_id)}">${esc(a.leads?.name || 'Cliente')}</a></td>
-      <td>${esc(name(a.empleado_id))}</td><td><a class="t" href="meetings-detail.html?id=${encodeURIComponent(a.id)}">${esc(a.title)}</a></td>
-      <td>${fmtDateTime(a.starts_at, a.timezone)}<span class="client-phone">${esc(a.timezone)}</span></td><td>${esc(LABELS.modality[a.modality] || '—')}</td>
-      <td>${a.meeting_url ? `<a href="${esc(a.meeting_url)}" target="_blank" rel="noopener noreferrer">Enlace</a>` : esc(a.location || '—')}</td>
-      <td><span class="pill ${stCls[a.status]}">${esc(LABELS.appointment[a.status])}</span></td><td>${esc((a.notes || '—').slice(0, 60))}</td>
-      <td class="actions"><a class="btn" href="meetings-detail.html?id=${encodeURIComponent(a.id)}">Ver</a></td></tr>`).join('')
-      : `<tr><td colspan="9" class="state-cell"><b>${view === 'upcoming' ? 'Sin próximas citas' : 'Sin historial de citas'}</b>Crea una cita con “Nueva cita”.</td></tr>`;
-    $('count').textContent = `${count} ${count === 1 ? 'resultado' : 'resultados'}`;
-    const pages = Math.max(1, Math.ceil(count / PAGE));
-    $('pager').querySelectorAll('.pg').forEach((x) => x.remove());
-    if (pages > 1) { const pg = document.createElement('span'); pg.className = 'pg';
-      pg.innerHTML = `<button type="button" data-page="${page - 1}" ${page === 1 ? 'disabled' : ''}>Anterior</button><button type="button" aria-current="page" disabled>${page}/${pages}</button><button type="button" data-page="${page + 1}" ${page === pages ? 'disabled' : ''}>Siguiente</button>`;
-      $('pager').appendChild(pg); }
-  } catch (e) { if (mine === seq) { mountState($('rows'), 'error', `<b>No se pudieron cargar las citas</b>${esc(explain(e))}`); $('count').textContent = '0 resultados'; } }
+    let q = supabase.from('appointments').select('id,title,starts_at,ends_at,timezone,modality,location,meeting_url,notes,status,empleado_id,opportunity_id,opportunities(prospect_companies(name))', { count: 'exact' }).order('starts_at', { ascending: false })
+    if ($('a-status').value) q = q.eq('status', $('a-status').value)
+    if ($('a-emp').value) q = q.eq('empleado_id', $('a-emp').value)
+    if ($('a-from').value) q = q.gte('starts_at', $('a-from').value + 'T00:00:00')
+    if ($('a-to').value) q = q.lte('starts_at', $('a-to').value + 'T23:59:59')
+    const t = $('a-q').value.trim().replace(/[%,()]/g, ' '); if (t) q = q.ilike('title', `%${t}%`)
+    const { data, error, count } = await q.range((S.page - 1) * SIZE, S.page * SIZE - 1); if (error) throw error
+    S.rows = data
+    $('rows').innerHTML = data.map((a) => `<tr><td>${fmtDateTime(a.starts_at)}<span class="client-meta">${esc(a.timezone)}</span></td><td><b>${esc(a.title)}</b><span class="client-meta">${esc(a.modality || '')} ${esc(a.location || a.meeting_url || '')}</span></td>
+      <td>${a.opportunity_id ? `<a href="contacts-detail.html?id=${esc(a.opportunity_id)}">${esc(a.opportunities?.prospect_companies?.name || 'Cliente')}</a>` : '—'}</td><td>${esc(S.people.get(a.empleado_id) || (a.empleado_id === B.me ? 'Tú' : 'Asignado'))}</td>
+      <td>${pill(ST[a.status][1], ST[a.status][0])}</td><td class="actions">${['scheduled', 'confirmed'].includes(a.status) ? `<button class="btn sm" data-a="confirmed" data-id="${esc(a.id)}">Confirmar</button><button class="btn sm" data-a="completed" data-id="${esc(a.id)}">Completar</button><button class="btn sm" data-a="cancelled" data-id="${esc(a.id)}">Cancelar</button>` : ''}</td></tr>`).join('')
+      || '<tr><td colspan="6" class="state-cell"><b>Sin citas</b>Agenda una desde el expediente del cliente o con "Nueva cita".</td></tr>'
+    pager($('pager'), { page: S.page, size: SIZE, total: count || 0, onPage: (p) => { S.page = p; load() } })
+  } catch (e) { $('rows').innerHTML = `<tr><td colspan="6" class="state-cell error-state">${esc(explain(e))}</td></tr>` }
 }
-const apply = () => { page = 1; load(); };
-document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.view; document.querySelectorAll('[data-view]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); apply(); }));
-['f-owner', 'f-status', 'f-from', 'f-to'].forEach((i) => $(i).addEventListener('change', apply));
-$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 300); });
-$('pager').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b && !b.disabled) { page = Number(b.dataset.page); load(); } });
-$('f-clear').addEventListener('click', () => { ['q', 'f-owner', 'f-status', 'f-from', 'f-to'].forEach((i) => { $(i).value = ''; }); apply(); });
-(async () => {
-  me = await currentUserId();
-  if (!isManagerRole(await getRole())) $('f-owner').closest('label').hidden = true;
-  else try { sellers = await listSellers(); $('f-owner').insertAdjacentHTML('beforeend', sellers.map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')); } catch { /* sin directorio */ }
-  load();
-})();
+$('rows').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return
+  const a = S.rows.find((x) => x.id === b.dataset.id)
+  if (b.dataset.a === 'cancelled' && !confirm('¿Cancelar esta cita?')) return
+  try {
+    const local = (iso) => { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}` }
+    await rpc('crm_save_appointment', { p_opp: a.opportunity_id, p_id: a.id, p_title: a.title, p_starts_local: local(a.starts_at), p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, p_ends_local: a.ends_at ? local(a.ends_at) : null,
+      p_modality: a.modality, p_location: a.location, p_meeting_url: a.meeting_url, p_notes: a.notes, p_empleado: a.empleado_id, p_status: b.dataset.a, p_key: null })
+    flash('Cita actualizada'); load()
+  } catch (err) { flash(explain(err), 'err') }
+})
+$('act-new').onclick = () => {
+  const d = dialog('Nueva cita', `<form class="form"><div class="field"><label>Cliente *</label><input id="n-q" type="search" placeholder="Buscar empresa o contacto (mín. 2 letras)"><select id="n-opp" size="4" aria-label="Resultados" hidden></select></div>
+    <div class="field"><label>Título *</label><input name="title" required></div><div class="inline"><div class="field"><label>Inicio *</label><input type="datetime-local" name="start" required></div><div class="field"><label>Fin</label><input type="datetime-local" name="end"></div></div>
+    <div class="inline"><div class="field"><label>Modalidad</label><select name="mod"><option value="">—</option><option value="virtual">Virtual</option><option value="presencial">Presencial</option><option value="telefonica">Telefónica</option></select></div><div class="field"><label>Lugar o enlace</label><input name="where"></div></div>
+    <div class="filter-actions"><button class="btn pri" type="submit">Agendar</button></div></form>`)
+  let timer; const qi = d.body.querySelector('#n-q'), so = d.body.querySelector('#n-opp')
+  qi.oninput = () => { clearTimeout(timer); timer = setTimeout(async () => { if (qi.value.trim().length < 2) return; try { const r = await rpc('crm_search_opportunities', { p_filter: { q: qi.value.trim() }, p_limit: 8, p_offset: 0 }); so.hidden = !r.rows.length; so.innerHTML = r.rows.map((o) => `<option value="${esc(o.id)}">${esc(o.company_name)} — ${esc(o.project_name)}</option>`).join('') } catch (e) { d.msg(explain(e)) } }, 300) }
+  d.body.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); if (!so.value) return d.msg('Selecciona un cliente de la lista.')
+    try { await rpc('crm_save_appointment', { p_opp: so.value, p_id: null, p_title: f.title, p_starts_local: f.start, p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, p_ends_local: f.end || null, p_modality: f.mod || null,
+      p_location: f.mod === 'presencial' ? f.where : null, p_meeting_url: f.mod === 'virtual' ? f.where : null, p_notes: null, p_empleado: null, p_status: 'scheduled', p_key: newKey() }); d.close(); flash('Cita agendada'); load() } catch (err) { d.msg(explain(err)) }
+  }
+}
+$('a-apply').onclick = () => { S.page = 1; load() }; $('a-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('a-apply').click() })
+$('a-clear').onclick = () => { ['a-q', 'a-status', 'a-emp', 'a-from', 'a-to'].forEach((i) => { $(i).value = '' }); S.page = 1; load() }
+load()
+
 </script>
 </body>
 </html>

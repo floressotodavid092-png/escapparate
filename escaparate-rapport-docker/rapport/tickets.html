@@ -12,116 +12,68 @@
 </head>
 <body data-app="rapport">
 <div class="app">
-<aside class="sb" aria-label="Navegación principal"><a class="brand" href="contacts.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="index.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
 <div class="main">
 <header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
 <main class="ct" id="main">
-<div class="ph"><div><div class="crumb">CRM / Información</div><h1>Tickets</h1><p>Gestiona y da seguimiento a tus tickets.</p></div><div class="row"><button class="btn pri" type="button" id="new">Crear ticket</button></div></div>
-<section class="card">
-  <div class="toolbar">
-    <label class="inp"><span class="sr">Buscar ticket</span><input id="q" type="search" placeholder="Buscar por asunto"></label>
-    <label class="inp"><span class="sr">Responsable</span><select id="f-owner" aria-label="Responsable"><option value="">Todos los responsables</option></select></label>
-    <label class="inp"><span class="sr">Estado</span><select id="f-status" aria-label="Estado"><option value="">Todos los estados</option><option value="active">Abiertos y en seguimiento</option><option value="open">Abierto</option><option value="in_progress">En seguimiento</option><option value="closed">Cerrado</option></select></label>
-  </div>
-  <div class="tw"><table class="contacts-table" aria-label="Tickets"><thead><tr><th scope="col">Identificador</th><th scope="col">Cliente</th><th scope="col">Asunto</th><th scope="col">Responsable</th><th scope="col">Estado</th><th scope="col">Creado</th><th scope="col">Actualizado</th><th scope="col">Acciones</th></tr></thead>
-  <tbody id="rows"><tr><td colspan="8" class="state-cell loading-state">Cargando tickets…</td></tr></tbody></table></div>
-  <div class="pager" id="pager"><span id="count" aria-live="polite">0 resultados</span></div>
-</section>
-<dialog class="crm-dialog" id="dlg" aria-labelledby="d-title"><form id="d-form" method="dialog" novalidate>
-  <div class="dlg-head"><div><h2 id="d-title">Crear ticket</h2></div><button type="button" class="ib" id="d-x" aria-label="Cerrar">×</button></div>
-  <div class="form">
-    <div class="field full" id="d-lead-box"><label>Cliente *</label><div id="d-lead"></div></div>
-    <div class="field full"><label for="d-subject">Asunto *</label><input id="d-subject" maxlength="200"></div>
-    <div class="field full"><label for="d-desc">Descripción</label><textarea id="d-desc" rows="4"></textarea></div>
-    <div class="field"><label for="d-owner">Responsable</label><select id="d-owner"><option value="">Yo</option></select></div>
-    <div class="field" id="d-status-box"><label for="d-status">Estado</label><select id="d-status"><option value="open">Abierto</option><option value="in_progress">En seguimiento</option><option value="closed">Cerrado</option></select></div>
-    <div class="field full" id="d-reason-box"><label for="d-reason">Motivo / comentario del cambio</label><input id="d-reason" maxlength="300"></div>
-  </div>
-  <p class="dlg-msg" id="d-msg" role="alert"></p>
-  <div class="row" style="justify-content:flex-end"><button type="button" class="btn" id="d-cancel">Cancelar</button><button class="btn pri" id="d-save" type="submit">Guardar</button></div>
-</form></dialog>
+<div class="ph"><div><div class="crumb">CRM / Tickets</div><h1>Tickets</h1><p>Incidencias, responsables y estados.</p></div>
+  <div class="row"><button class="btn pri" type="button" id="act-new">Nuevo ticket</button></div></div>
+<div id="flash" class="crm-flash" role="status" hidden></div>
+<div class="card">
+  <div class="filter-bar"><label class="inp grow"><span class="sr">Buscar</span><input id="t-q" type="search" placeholder="Buscar por asunto"></label>
+    <label class="fld">Estado<select id="t-status"><option value="">Todos</option><option value="open">Abierto</option><option value="in_progress">En seguimiento</option><option value="closed">Cerrado</option></select></label>
+    <label class="fld">Responsable<select id="t-emp"><option value="">Todos</option></select></label>
+    <button class="btn pri" id="t-apply" type="button">Buscar</button><button class="btn" id="t-clear" type="button">Limpiar filtros</button></div>
+  <div class="tw"><table class="contacts-table" aria-label="Tickets"><thead><tr><th>Asunto</th><th>Cliente</th><th>Responsable</th><th>Estado</th><th>Creado</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="6" class="state-cell loading-state">Cargando…</td></tr></tbody></table></div>
+  <div class="pager" id="pager"></div>
+</div>
+
 </main></div></div>
 <script src="assets/js/app.js"></script>
 <script type="module">
-import { supabase, esc, explain, newKey, listSellers, leadPicker, getLead, createTicket, updateTicket, fmtDate, fmtDateTime, LABELS, currentUserId, mountState } from '/assets/js/crm-api.js';
-const $ = (id) => document.getElementById(id);
-const PAGE = 15; let page = 1, sellers = [], me = null, seq = 0, timer, editing = null, key = newKey();
-const name = (id) => id === me ? 'Tú' : (sellers.find((s) => s.id === id)?.nombre || 'Asignado');
-const stCls = { open: 'p-info', in_progress: 'p-warn', closed: 'p-mute' };
-const picker = leadPicker($('d-lead'));
-let tickets = [];
+import { $, esc, boot, rpc, supabase, flash, explain, options, pager, dialog, newKey, fmtDate, pill } from '/assets/js/crm2.js'
+
+const B = await boot(); if (!B) throw new Error('gate')
+const SIZE = 15
+const ST = { open: ['Abierto', 'p-warn'], in_progress: ['En seguimiento', 'p-info'], closed: ['Cerrado', 'p-good'] }
+const S = { page: 1, people: new Map(), rows: [] }
+for (const p of B.projects) { try { (await rpc('crm_list_assignable', { p_project: p.id })).forEach((x) => S.people.set(x.id, x.nombre)) } catch { /* sin permiso */ } }
+$('t-emp').innerHTML = options([...S.people.entries()], '', 'Todos')
 
 async function load() {
-  const mine = ++seq; mountState($('rows'), 'loading', 'Cargando tickets…');
+  $('rows').innerHTML = '<tr><td colspan="6" class="state-cell loading-state">Cargando…</td></tr>'
   try {
-    let q = supabase.from('tickets').select('id,lead_id,empleado_id,subject,description,status,created_at,updated_at,leads(id,name)', { count: 'exact' });
-    const t = $('q').value.replace(/[*,()%\\"':]/g, ' ').trim();
-    if (t) q = q.ilike('subject', `%${t}%`);
-    if ($('f-owner').value) q = q.eq('empleado_id', $('f-owner').value);
-    const s = $('f-status').value;
-    if (s === 'active') q = q.in('status', ['open', 'in_progress']); else if (s) q = q.eq('status', s);
-    const lead = new URLSearchParams(location.search).get('lead');
-    if (lead) q = q.eq('lead_id', lead);
-    const from = (page - 1) * PAGE;
-    const { data, error, count } = await q.order('created_at', { ascending: false }).range(from, from + PAGE - 1);
-    if (error) throw error;
-    if (mine !== seq) return;
-    tickets = data;
-    $('rows').innerHTML = data.length ? data.map((r) => `<tr><td class="mono">${esc(r.id.slice(0, 8))}</td>
-      <td><a class="client-name" href="contacts-detail.html?id=${encodeURIComponent(r.lead_id)}">${esc(r.leads?.name || 'Cliente')}</a></td><td>${esc(r.subject)}</td><td>${esc(name(r.empleado_id))}</td>
-      <td><span class="pill ${stCls[r.status]}">${esc(LABELS.ticket[r.status])}</span></td><td>${fmtDate(r.created_at)}</td><td>${fmtDateTime(r.updated_at)}</td>
-      <td class="actions"><button class="btn" type="button" data-edit="${esc(r.id)}">Editar</button>${r.status !== 'closed' ? `<button class="btn" type="button" data-close="${esc(r.id)}">Cerrar</button>` : ''}<a class="btn" href="contacts-detail.html?id=${encodeURIComponent(r.lead_id)}">Expediente</a></td></tr>`).join('')
-      : '<tr><td colspan="8" class="state-cell"><b>Sin tickets</b>Crea un ticket con “Crear ticket”.</td></tr>';
-    $('count').textContent = `${count} ${count === 1 ? 'resultado' : 'resultados'}`;
-    const pages = Math.max(1, Math.ceil(count / PAGE));
-    $('pager').querySelectorAll('.pg').forEach((x) => x.remove());
-    if (pages > 1) { const pg = document.createElement('span'); pg.className = 'pg';
-      pg.innerHTML = `<button type="button" data-page="${page - 1}" ${page === 1 ? 'disabled' : ''}>Anterior</button><button type="button" disabled aria-current="page">${page}/${pages}</button><button type="button" data-page="${page + 1}" ${page === pages ? 'disabled' : ''}>Siguiente</button>`;
-      $('pager').appendChild(pg); }
-  } catch (e) { if (mine === seq) { mountState($('rows'), 'error', `<b>No se pudieron cargar los tickets</b>${esc(explain(e))}`); $('count').textContent = '0 resultados'; } }
+    let q = supabase.from('tickets').select('id,subject,description,status,empleado_id,opportunity_id,created_at,opportunities(prospect_companies(name))', { count: 'exact' }).order('created_at', { ascending: false })
+    if ($('t-status').value) q = q.eq('status', $('t-status').value)
+    if ($('t-emp').value) q = q.eq('empleado_id', $('t-emp').value)
+    const t = $('t-q').value.trim().replace(/[%,()]/g, ' '); if (t) q = q.ilike('subject', `%${t}%`)
+    const { data, error, count } = await q.range((S.page - 1) * SIZE, S.page * SIZE - 1); if (error) throw error
+    S.rows = data
+    $('rows').innerHTML = data.map((x) => `<tr><td><b>${esc(x.subject)}</b><span class="client-meta">${esc(x.description || '')}</span></td><td>${x.opportunity_id ? `<a href="contacts-detail.html?id=${esc(x.opportunity_id)}">${esc(x.opportunities?.prospect_companies?.name || 'Cliente')}</a>` : '—'}</td>
+      <td>${esc(S.people.get(x.empleado_id) || (x.empleado_id === B.me ? 'Tú' : 'Asignado'))}</td><td>${pill(ST[x.status][1], ST[x.status][0])}</td><td>${fmtDate(x.created_at)}</td>
+      <td class="actions">${x.status !== 'in_progress' && x.status !== 'closed' ? `<button class="btn sm" data-s="in_progress" data-id="${esc(x.id)}">En seguimiento</button>` : ''}${x.status !== 'closed' ? `<button class="btn sm" data-s="closed" data-id="${esc(x.id)}">Cerrar</button>` : `<button class="btn sm" data-s="open" data-id="${esc(x.id)}">Reabrir</button>`}</td></tr>`).join('')
+      || '<tr><td colspan="6" class="state-cell"><b>Sin tickets</b>Crea uno desde el expediente del cliente o con "Nuevo ticket".</td></tr>'
+    pager($('pager'), { page: S.page, size: SIZE, total: count || 0, onPage: (p) => { S.page = p; load() } })
+  } catch (e) { $('rows').innerHTML = `<tr><td colspan="6" class="state-cell error-state">${esc(explain(e))}</td></tr>` }
 }
-const apply = () => { page = 1; load(); };
-
-function openDialog(t, lead) {
-  editing = t; key = newKey(); $('d-msg').textContent = '';
-  $('d-title').textContent = t ? 'Editar ticket' : 'Crear ticket';
-  $('d-lead-box').hidden = !!t; $('d-status-box').hidden = !t; $('d-reason-box').hidden = !t;
-  $('d-subject').value = t?.subject || ''; $('d-desc').value = t?.description || ''; $('d-owner').value = t?.empleado_id || ''; $('d-status').value = t?.status || 'open'; $('d-reason').value = '';
-  picker.setLead(lead || null);
-  $('dlg').showModal();
-}
-$('new').addEventListener('click', () => openDialog(null));
-$('d-x').addEventListener('click', () => $('dlg').close()); $('d-cancel').addEventListener('click', () => $('dlg').close());
 $('rows').addEventListener('click', async (e) => {
-  const ed = e.target.closest('[data-edit]'), cl = e.target.closest('[data-close]');
-  if (ed) openDialog(tickets.find((t) => t.id === ed.dataset.edit));
-  if (cl) {
-    cl.disabled = true;
-    try { await updateTicket(cl.dataset.close, { status: 'closed', reason: 'Cerrado desde la lista' }); load(); } catch (err) { alert('No se pudo cerrar: ' + explain(err)); cl.disabled = false; }
+  const b = e.target.closest('[data-s]'); if (!b) return; const t = S.rows.find((x) => x.id === b.dataset.id)
+  try { await rpc('crm_save_ticket', { p_opp: t.opportunity_id, p_id: t.id, p_subject: t.subject, p_description: t.description, p_status: b.dataset.s, p_empleado: t.empleado_id, p_key: null }); flash('Ticket actualizado'); load() } catch (err) { flash(explain(err), 'err') }
+})
+$('act-new').onclick = () => {
+  const d = dialog('Nuevo ticket', `<form class="form"><div class="field"><label>Cliente *</label><input id="n-q" type="search" placeholder="Buscar empresa o contacto (mín. 2 letras)"><select id="n-opp" size="4" aria-label="Resultados" hidden></select></div>
+    <div class="field"><label>Asunto *</label><input name="subject" required></div><div class="field"><label>Descripción</label><textarea name="desc" rows="3"></textarea></div><div class="filter-actions"><button class="btn pri" type="submit">Crear ticket</button></div></form>`)
+  let timer; const qi = d.body.querySelector('#n-q'), so = d.body.querySelector('#n-opp')
+  qi.oninput = () => { clearTimeout(timer); timer = setTimeout(async () => { if (qi.value.trim().length < 2) return; try { const r = await rpc('crm_search_opportunities', { p_filter: { q: qi.value.trim() }, p_limit: 8, p_offset: 0 }); so.hidden = !r.rows.length; so.innerHTML = r.rows.map((o) => `<option value="${esc(o.id)}">${esc(o.company_name)} — ${esc(o.project_name)}</option>`).join('') } catch (e) { d.msg(explain(e)) } }, 300) }
+  d.body.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); if (!so.value) return d.msg('Selecciona un cliente de la lista.')
+    try { await rpc('crm_save_ticket', { p_opp: so.value, p_id: null, p_subject: f.subject, p_description: f.desc || null, p_status: 'open', p_empleado: null, p_key: newKey() }); d.close(); flash('Ticket creado'); load() } catch (err) { d.msg(explain(err)) }
   }
-});
-$('d-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault(); const msg = $('d-msg'); msg.textContent = '';
-  const subject = $('d-subject').value.trim();
-  if (!subject) { msg.textContent = 'El asunto es obligatorio.'; return; }
-  if (!editing && !picker.getId()) { msg.textContent = 'Elige un cliente.'; return; }
-  $('d-save').disabled = true;
-  try {
-    if (editing) await updateTicket(editing.id, { subject, description: $('d-desc').value, status: $('d-status').value, empleadoId: $('d-owner').value, reason: $('d-reason').value });
-    else await createTicket({ leadId: picker.getId(), subject, description: $('d-desc').value, empleadoId: $('d-owner').value, key });
-    $('dlg').close(); load();
-  } catch (e) { msg.textContent = explain(e); } finally { $('d-save').disabled = false; }
-});
-['f-owner', 'f-status'].forEach((i) => $(i).addEventListener('change', apply));
-$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 300); });
-$('pager').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b && !b.disabled) { page = Number(b.dataset.page); load(); } });
-(async () => {
-  me = await currentUserId();
-  try { sellers = await listSellers(); const o = sellers.map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join(''); $('f-owner').insertAdjacentHTML('beforeend', o); $('d-owner').insertAdjacentHTML('beforeend', o); } catch { /* sin directorio */ }
-  load();
-  const p = new URLSearchParams(location.search);
-  if (p.get('new') && p.get('lead')) { try { openDialog(null, await getLead(p.get('lead'))); } catch { /* ignorar */ } }
-})();
+}
+$('t-apply').onclick = () => { S.page = 1; load() }; $('t-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('t-apply').click() })
+$('t-clear').onclick = () => { ['t-q', 't-status', 't-emp'].forEach((i) => { $(i).value = '' }); S.page = 1; load() }
+load()
+
 </script>
 </body>
 </html>

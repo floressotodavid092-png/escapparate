@@ -4,115 +4,67 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inicio | ESCAPPARATE CRM</title>
-<meta name="description" content="Rapport: a free crm admin dashboard template. Overview page.">
-<meta name="robots" content="noindex, follow">
-<meta name="theme-color" content="#2563eb">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%232563eb'/><text x='32' y='42' font-family='Arial' font-size='30' font-weight='700' text-anchor='middle' fill='white'>R</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/app.css">
 <link rel="stylesheet" href="assets/css/crm.css">
 <script type="module" src="/assets/js/auth-guard.js"></script>
 </head>
-<body data-app="rapport" class="">
+<body data-app="rapport">
 <div class="app">
-<aside class="sb" aria-label="Main navigation">
-<a class="brand" href="index.html"><span class="mk">R</span><span>Rapport<small>Northbeam Software</small></span></a>
-<nav class="nav"><div class="lbl">Main</div><a href="index.html" aria-current="page"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>Overview</span></a><a href="contacts.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/></svg><span>Contacts</span></a><a href="companies.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V3h11v18M15 9h5v12M8 7h3M8 11h3M8 15h3M4 21h17"/></svg><span>Companies</span></a><a href="deals.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="M8 7V4h8v3M2 13h20"/></svg><span>Deals</span></a><a href="tasks.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>Tasks</span></a><a href="meetings.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Meetings</span></a><div class="lbl">Tools</div><a href="pipeline.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="8" rx="1"/></svg><span>Pipeline</span></a><a href="sales-report.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Sales report</span></a><a href="leaderboard.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Leaderboard</span></a><a href="sales-calendar.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Sales calendar</span></a><a href="inbox.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l3-9h12l3 9v7H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg><span>Inbox</span></a><a href="quote.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg><span>Quote</span></a><a href="automations.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Automations</span></a><div class="lbl">Workspace</div><a href="team.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c.8-3.5 3.6-5.5 7-5.5s6.2 2 7 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2 .7 3.4 2.6 4 5.5"/></svg><span>Team</span></a><a href="notifications.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 004 0"/></svg><span>Notifications</span></a><a href="activity.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h4l3 8 6-16 3 8h4"/></svg><span>Activity log</span></a><a href="settings.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-2.9-1.2l-.1.1a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 003 15H3a2 2 0 010-4h.1A1.7 1.7 0 004.6 9l-.1-.1a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 0010 5V5a2 2 0 014 0v.1a1.7 1.7 0 002.9 1.2l.1-.1a2 2 0 112.8 2.8l-.1.1A1.7 1.7 0 0021 11h.1a2 2 0 010 4H21a1.7 1.7 0 00-1.6 0z"/></svg><span>Settings</span></a><a href="help.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 2-2.5 2-2.5 4M12 17h.01"/></svg><span>Help center</span></a><a href="ui-components.html"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><circle cx="17" cy="7" r="4"/><path d="M3 21l4-7 4 7zM14 14h7v7h-7z"/></svg><span>UI components</span></a></nav>
-<div class="foot">Rapport dashboard, free template<br><a href="../../index.html?logout=1">Sign out</a></div>
-</aside>
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="index.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
 <div class="main">
 <header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
 <main class="ct" id="main">
-<div class="ph"><div><div class="crumb">CRM / Inicio</div><h1 id="greeting">Panel comercial</h1><p id="dash-sub">Cargando…</p></div>
-  <div class="row"><select id="period" aria-label="Periodo"><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="365">Últimos 12 meses</option></select><a class="btn pri" href="contacts.html">Ver clientes</a></div></div>
-<div id="dash"><div class="card state-cell loading-state">Cargando indicadores…</div></div>
-</main>
+<div class="ph"><div><div class="crumb">CRM / Inicio</div><h1>Inicio</h1><p>Indicadores reales de actividad, ventas, alertas y seguimiento.</p></div>
+  <div class="row"></div></div>
+<div id="flash" class="crm-flash" role="status" hidden></div>
+<div class="card"><div class="filter-bar"><label class="fld">Proyecto<select id="h-project"></select></label><label class="fld">Desde<input type="date" id="h-from"></label><label class="fld">Hasta<input type="date" id="h-to"></label>
+  <button class="btn pri" id="h-apply" type="button">Buscar</button><button class="btn" id="h-clear" type="button">Limpiar filtros</button></div></div>
+<div id="dash"><p class="state-cell loading-state">Cargando indicadores…</p></div>
+
+</main></div></div>
+<script src="assets/js/app.js"></script>
 <script type="module">
-import { esc, explain, supabase, fetchAll, getRole, isManagerRole, listSellers, currentUserId, STAGES, OPEN_STAGES, saleView, moneyMap, sumByCurrency } from '/assets/js/crm-api.js';
-const $ = (id) => document.getElementById(id);
-const IC = { users: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2 M9 11a4 4 0 100-8 4 4 0 000 8', trend: 'M3 17l6-6 4 4 8-8 M15 7h6v6', clock: 'M12 7v5l3 2 M21 12a9 9 0 11-18 0 9 9 0 0118 0', alert: 'M12 9v4 M12 17h.01 M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z', cal: 'M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z', check: 'M4 12l5 5L20 6', x: 'M6 6l12 12 M18 6L6 18', money: 'M12 2v20 M17 6H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6', tag: 'M20 12l-8 8-9-9V3h8z M7.5 7.5h.01' };
-let partial = false;
-const ico = (k) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k] || IC.tag}"/></svg>`;
-const kpi = (ic, l, v, n, exact) => `<article class="kpi-card"><div class="kh">${ico(ic)}<span>${l}</span>${partial && !exact ? '<em class="pill p-warn">Parcial</em>' : ''}</div><div class="kv">${v}</div><div class="kn">${n || '&nbsp;'}</div></article>`;
-const NA = kpi('money', 'Cobros efectivos', '<span class="na">No disponible</span>', 'No existe fuente de pagos', true);
-const sec = (t, body) => `<section class="dash-sec"><h2 class="sec-title">${t}</h2><div class="kpi-grid">${body}</div></section>`;
-const card = (t, body, sub) => `<section class="card dcard"><h2>${t}${sub ? `<small>${sub}</small>` : ''}</h2>${body}</section>`;
-const empty = (t) => `<p class="empty-note">${t}</p>`;
-function bars(items) {
-  const total = items.reduce((a, i) => a + i.v, 0), max = Math.max(1, ...items.map((i) => i.v));
-  if (!items.length || !total) return empty('Aún no hay datos para mostrar.');
-  return `<ul class="fn">${items.map((i) => `<li><span class="fn-l">${i.l}</span><span class="fn-t"><i style="width:${Math.max(i.v ? 3 : 0, Math.round(i.v / max * 100))}%"></i></span><b class="fn-v">${i.v}</b></li>`).join('')}</ul>`;
-}
-const group = (rows, keyOf) => { const m = new Map(); rows.forEach((r) => { const k = keyOf(r) || 'Sin dato'; (m.get(k) || m.set(k, []).get(k)).push(r); }); return m; };
-function salesTable(rows, label, keyOf) {
-  const g = [...group(rows, keyOf)].map(([k, v]) => ({ k, n: v.length, t: sumByCurrency(v, (s) => s.amount, (s) => s.currency) })).sort((a, b) => b.n - a.n);
-  return g.length ? `<div class="tw"><table><thead><tr><th>${label}</th><th>Ventas</th><th>Importe confirmado</th></tr></thead><tbody>${g.map((x) => `<tr><td>${esc(x.k)}</td><td>${x.n}</td><td>${moneyMap(x.t)}</td></tr>`).join('')}</tbody></table></div>` : empty('Sin ventas confirmadas en el periodo.');
-}
+import { $, esc, boot, rpc, sel, supabase, explain, options, searchOpps, fmtDate, fmtDateTime, money, alertPill, ITYPE, TEMPS, CONTRACT, PAYMENT } from '/assets/js/crm2.js'
+
+const B = await boot(); if (!B) throw new Error('gate')
+$('h-project').innerHTML = options(B.projects.map((p) => [p.id, p.name]), '', 'Todos los proyectos')
+const kpi = (label, val, note) => `<div class="kpi-card"><div class="kh">${esc(label)}</div><div class="kv">${val}</div><div class="kn">${esc(note || '')}</div></div>`
+const bars = (items, total) => `<ul class="fn">${items.map(([l, n]) => `<li><span class="fn-l">${esc(l)}</span><span class="fn-t"><i style="width:${Math.round((n / Math.max(1, total)) * 100)}%"></i></span><span class="fn-v">${n}</span></li>`).join('') || '<li class="hint">Sin datos</li>'}</ul>`
+const sumMoney = (list, k) => list.map((m) => `${money(m[k] || 0, m.currency)}`).join(' · ') || money(0)
 
 async function load() {
-  const days = Number($('period').value), now = Date.now(), DAY = 864e5;
-  const t0 = now - days * DAY, tp = now - 2 * days * DAY;
-  $('dash').innerHTML = '<div class="card state-cell loading-state">Cargando indicadores…</div>';
+  $('dash').innerHTML = '<p class="state-cell loading-state">Cargando indicadores…</p>'
   try {
-    const role = await getRole(), manager = isManagerRole(role), me = await currentUserId();
-    const [lc, ap, opps, sales, sellers] = await Promise.all([
-      supabase.from('leads').select('id', { count: 'exact', head: true }),
-      supabase.from('appointments').select('id', { count: 'exact', head: true }).in('status', ['scheduled', 'confirmed']).gte('starts_at', new Date().toISOString()),
-      fetchAll(() => supabase.from('lead_products').select('lead_id,product_id,stage,next_followup_at,estimated_value,currency,products(name,business_line)').order('lead_id')),
-      fetchAll(() => supabase.from('sales').select('*, products(name,business_line), campaigns(name)').order('created_at', { ascending: false })),
-      manager ? listSellers().catch(() => []) : Promise.resolve([])
-    ]);
-    if (lc.error) throw lc.error;
-    const sellerName = (id) => id === me ? 'Tú' : (sellers.find((s) => s.id === id)?.nombre || (id ? 'Otro usuario' : 'Sin dato'));
-    const o = opps.rows, open = o.filter((x) => OPEN_STAGES.includes(x.stage));
-    const overdue = open.filter((x) => x.next_followup_at && new Date(x.next_followup_at).getTime() < now);
-    const pending = open.filter((x) => x.next_followup_at && new Date(x.next_followup_at).getTime() >= now);
-    const all = sales.rows.map((r) => ({ raw: r, ...saleView(r) }));
-    const inRange = (s, a, b) => { const t = new Date(s.soldAt).getTime(); return t >= a && t < b; };
-    const cur = all.filter((s) => inRange(s, t0, now + 1)), prev = all.filter((s) => inRange(s, tp, t0));
-    const ok = cur.filter((s) => !s.cancelled), okPrev = prev.filter((s) => !s.cancelled), canc = cur.filter((s) => s.cancelled);
-    const amount = (rows) => sumByCurrency(rows, (s) => s.amount, (s) => s.currency);
-    const est = sumByCurrency(open.filter((x) => x.estimated_value != null), (x) => x.estimated_value, (x) => x.currency);
-    const trunc = opps.truncated || sales.truncated;
-    partial = trunc;
-
-    const funnel = card('Embudo comercial', bars(Object.keys(STAGES).map((s) => ({ l: esc(STAGES[s]), v: o.filter((x) => x.stage === s).length }))), 'Oportunidades por etapa (producto × cliente)');
-    const byProd = card('Distribución por producto', bars([...group(open, (x) => x.products?.name)].map(([k, v]) => ({ l: esc(k), v: v.length })).sort((a, b) => b.v - a.v)), 'Oportunidades activas');
-    const compare = card('Comparativa por periodo', `<div class="cmp"><div><span>Ventas confirmadas</span><b>${ok.length}</b><small>Periodo anterior: ${okPrev.length}</small></div><div><span>Importe confirmado</span><b>${moneyMap(amount(ok))}</b><small>Periodo anterior: ${moneyMap(amount(okPrev))}</small></div></div>`, `Últimos ${days} días vs. ${days} días previos`);
-
-    const activity = [
-      kpi('trend', 'Oportunidades activas', open.length, 'Etapas abiertas'),
-      kpi('clock', 'Seguimientos pendientes', pending.length, 'Con fecha futura'),
-      kpi('alert', 'Seguimientos vencidos', overdue.length, 'Requieren atención'),
-      kpi('cal', 'Citas programadas', ap.error ? '—' : ap.count, 'Programadas o confirmadas, futuras', true)
-    ];
-    let html;
-    if (!manager) {
-      $('dash-sub').textContent = 'Tu actividad comercial';
-      html = sec('Actividad comercial', [kpi('users', 'Clientes asignados', lc.count ?? 0, 'Clientes que puedes ver', true), ...activity].join(''))
-        + sec('Resultados de ventas', [kpi('check', 'Ventas confirmadas visibles', ok.length, 'Periodo seleccionado'), kpi('money', 'Importe de ventas visibles', moneyMap(amount(ok)), 'Confirmadas; no equivale a cobro'), kpi('tag', 'Valor estimado abierto', moneyMap(est), 'Estimado, no es venta'), NA].join(''))
-        + `<div class="dash-cols">${funnel}${byProd}</div>${compare}`
-        + '<p class="hint">Las ventas visibles dependen de tu acceso actual a los clientes: si un cliente fue reasignado, sus ventas pueden dejar de aparecer aquí. Este panel no es un histórico completo.</p>';
-    } else {
-      $('dash-sub').textContent = role === 'admin' ? 'Vista de administración' : 'Vista de supervisión';
-      html = sec('Actividad comercial', [kpi('users', 'Total de clientes', lc.count ?? 0, 'Clientes registrados', true), ...activity].join(''))
-        + sec('Resultados de ventas', [kpi('check', 'Ventas confirmadas', ok.length, 'Periodo seleccionado'), kpi('money', 'Importe confirmado', moneyMap(amount(ok)), 'Excluye canceladas; no equivale a cobro'), kpi('x', 'Ventas canceladas', canc.length, moneyMap(amount(canc)) + ' (no suma al confirmado)'), kpi('tag', 'Valor estimado abierto', moneyMap(est), 'Estimado, no es venta'), NA].join(''))
-        + `<div class="dash-cols">${funnel}${compare}</div>`
-        + `<div class="dash-cols">${card('Ventas por vendedor', salesTable(ok, 'Vendedor', (s) => sellerName(s.seller)))}${card('Ventas por línea comercial', salesTable(ok, 'Línea', (s) => s.raw.products?.business_line))}</div>`
-        + `<div class="dash-cols">${card('Ventas por producto', salesTable(ok, 'Producto', (s) => s.product))}${card('Resultados por campaña', salesTable(ok, 'Campaña', (s) => s.campaign || 'Sin campaña'))}</div>${byProd}`
-        + '<p class="hint">Cobros efectivos: no disponibles; el sistema aún no registra pagos. Una venta confirmada no implica pago recibido.</p>';
-    }
-    if (trunc) html += '<p class="hint error-state">Se alcanzó el límite de 5,000 registros: las métricas marcadas como “Parcial” (y tablas, embudo y comparativas) NO son totales definitivos.</p>';
-    $('dash').innerHTML = html;
-  } catch (e) { $('dash').innerHTML = `<div class="card state-cell error-state"><b>No se pudo cargar el panel</b>${esc(explain(e))}</div>`; $('dash-sub').textContent = ''; }
+    const project = $('h-project').value || null
+    const r = await rpc('crm_report_summary', { p_project: project, p_from: $('h-from').value || null, p_to: $('h-to').value || null })
+    const pf = project ? { project_id: project } : {}
+    const [overdue, mineToday, recent] = await Promise.all([
+      searchOpps({ ...pf, alert: 'VENCIDA', sort: 'next' }, 1, 8).catch(() => ({ rows: [], total: 0 })),
+      searchOpps({ ...pf, view: 'mine', alert: 'HOY' }, 1, 8).catch(() => ({ rows: [], total: 0 })),
+      sel(supabase.from('interactions').select('id,interaction_type,occurred_at,recorded_at,notes,handled_by_kind,opportunity_id,opportunities(prospect_companies(name))').in('interaction_type', ['touch', 'note', 'stage_change', 'appointment', 'contract', 'payment', 'message']).order('recorded_at', { ascending: false }).limit(8)).catch(() => [])])
+    const alerts = r.alerts || {}; const vencidas = (alerts.VENCIDA || 0) + (alerts.MANUAL_VENCIDA || 0)
+    const goals = project ? (await sel(supabase.from('projects').select('goals').eq('id', project).maybeSingle()).catch(() => null))?.goals || {} : {}
+    const agreed = (r.money || []).reduce((n, m) => n + Number(m.agreed || 0), 0)
+    const goalBar = (label, cur, goal) => goal ? `<div><span class="hint">${esc(label)}: ${cur} / ${goal}</span><div class="fn-t"><i style="width:${Math.min(100, Math.round((cur / goal) * 100))}%"></i></div></div>` : ''
+    $('dash').innerHTML = `<div class="dash-sec"><h2 class="sec-title">Resumen comercial</h2><div class="kpi-grid">
+      ${kpi('Oportunidades', r.opportunities, `${r.available} disponibles para asignar`)}${kpi('Nunca contactadas', r.never_contacted, 'Sin toques ni interacciones')}
+      ${kpi('Alertas vencidas', vencidas, `${alerts.HOY || 0} vencen hoy · ${alerts.SIN_FECHA || 0} sin fecha`)}${kpi('Contratos firmados', (r.contracts.signed || 0) + (r.contracts.confirmed_in_base || 0), `${r.contracts.sent || 0} enviados`)}
+      ${kpi('Importe pactado', sumMoney(r.money, 'agreed'), 'No incluye proyectados ni referencias')}${kpi('Cobrado', sumMoney(r.money, 'paid'), `${r.payments.paid || 0} oportunidades pagadas`)}</div>
+      ${Object.keys(goals).length ? `<div class="stack" style="margin-top:12px">${goalBar('Oportunidades', r.opportunities, goals.opportunities)}${goalBar('Importe pactado (USD)', agreed, goals.agreed_usd)}</div>` : ''}</div>
+    <div class="dash-cols"><div class="card dcard"><h2>Journey por etapa</h2>${bars(r.by_stage.map((s) => [s.stage, s.n]), r.opportunities)}</div>
+      <div class="card dcard"><h2>Temperatura comercial</h2>${bars(Object.entries(r.by_temperature).map(([k, n]) => [TEMPS[k]?.[0] || 'Sin temperatura', n]), r.opportunities)}
+        <h2 style="margin-top:16px">Contacto</h2><div class="cmp"><div><span>Intentos</span><b>${r.touches.attempted}</b></div><div><span>Respuestas</span><b>${r.touches.replied}</b></div><div><span>Humanos</span><b>${r.touches.human}</b></div><div><span>IA</span><b>${r.touches.ai}</b></div></div></div></div>
+    <div class="dash-cols"><div class="card dcard"><h2>Seguimiento vencido</h2>${overdue.rows.map((o) => `<p><a href="contacts-detail.html?id=${esc(o.id)}"><b>${esc(o.company_name)}</b></a> ${alertPill(o.alert_effective)}<span class="client-meta">${esc(o.next_action_text || 'Sin acción definida')} · ${fmtDate(o.next_action_on)}</span></p>`).join('') || '<p class="empty-note">Nada vencido.</p>'}${overdue.total > 8 ? `<p class="hint">+${overdue.total - 8} más en Journey.</p>` : ''}</div>
+      <div class="card dcard"><h2>Mis acciones de hoy</h2>${mineToday.rows.map((o) => `<p><a href="contacts-detail.html?id=${esc(o.id)}"><b>${esc(o.company_name)}</b></a><span class="client-meta">${esc(o.next_action_text || '')}</span></p>`).join('') || '<p class="empty-note">Sin acciones para hoy.</p>'}</div></div>
+    <div class="dash-cols"><div class="card dcard"><h2>Por responsable (SDR)</h2>${bars(r.by_owner.map((o) => [`${o.name} · ${o.touches} toques`, o.opportunities]), r.opportunities)}</div>
+      <div class="card dcard"><h2>Actividad reciente</h2>${recent.map((i) => `<p><b>${esc(ITYPE[i.interaction_type] || i.interaction_type)}</b> · ${esc(i.opportunities?.prospect_companies?.name || '')}<span class="client-meta">${fmtDateTime(i.recorded_at)} ${esc(i.notes || '')}</span></p>`).join('') || '<p class="empty-note">Sin actividad registrada.</p>'}</div></div>`
+  } catch (e) { $('dash').innerHTML = `<p class="state-cell error-state">${esc(explain(e))}</p>` }
 }
-$('period').addEventListener('change', load);
-load();
+$('h-apply').onclick = load; $('h-clear').onclick = () => { ['h-project', 'h-from', 'h-to'].forEach((i) => { $(i).value = '' }); load() }
+load()
+
 </script>
-</div>
-</div>
-<script src="assets/js/app.js"></script>
 </body>
 </html>

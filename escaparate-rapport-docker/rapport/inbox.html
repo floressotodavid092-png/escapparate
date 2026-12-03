@@ -12,112 +12,138 @@
 </head>
 <body data-app="rapport">
 <div class="app">
-<aside class="sb" aria-label="Navegación principal"><a class="brand" href="contacts.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="index.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
 <div class="main">
 <header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
 <main class="ct" id="main">
-<div class="ph"><div><div class="crumb">Chat</div><h1>Conversaciones</h1><p>Chat comercial centralizado. El envío externo está pendiente de integración.</p></div></div>
-<section class="card chat-shell" id="shell">
-  <div class="chat-list" aria-label="Conversaciones">
-    <div class="tools">
-      <label class="inp"><span class="sr">Buscar conversación</span><input id="q" type="search" placeholder="Buscar cliente o mensaje"></label>
-      <select id="f-acc" aria-label="Filtrar por canal o cuenta"><option value="">Todos los canales</option></select>
-      <select id="f-owner" aria-label="Filtrar por vendedor"><option value="">Todos los vendedores</option></select>
-      <select id="f-act" aria-label="Última actividad"><option value="">Cualquier actividad</option><option value="1">Últimas 24 horas</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option></select>
-    </div>
-    <div id="list" role="list"><p class="state-cell loading-state">Cargando conversaciones…</p></div>
-  </div>
-  <div class="chat-pane" aria-live="polite">
-    <div class="chat-head"><button class="btn chat-back" id="back" type="button">← Volver</button><div id="head"><b>Selecciona una conversación</b></div></div>
-    <div class="chat-msgs" id="msgs"><p class="hint">Elige una conversación de la lista para ver su historial.</p></div>
-    <div class="chat-send"><textarea rows="2" disabled aria-label="Mensaje" placeholder="Envío externo pendiente de integración (WhatsApp, Messenger, Instagram o correo)."></textarea><button class="btn pri" type="button" disabled title="No hay integración activa para enviar mensajes">Enviar</button></div>
-  </div>
+<div class="ph"><div><div class="crumb">CRM / Chat</div><h1>Conversaciones</h1><p>Chat omnicanal: filtros, listado y conversación activa.</p></div>
+  <div class="row"></div></div>
+<div id="flash" class="crm-flash" role="status" hidden></div>
+<section class="card chat3" id="shell">
+  <section class="c-filters" aria-label="Filtros de chat">
+    <label class="inp"><span class="sr">Buscar conversación</span><input id="c-q" type="search" placeholder="Buscar contacto o mensaje"></label>
+    <label class="fld">Proyecto<select id="c-project"><option value="">Todos</option></select></label>
+    <label class="fld">Canal<select id="c-channel"><option value="">Todos</option></select></label>
+    <label class="fld">Origen<select id="c-origin"><option value="">Todos</option></select></label>
+    <label class="fld">Responsable<select id="c-owner"><option value="">Todos</option><option value="me">Mis conversaciones</option><option value="none">Sin responsable</option></select></label>
+    <label class="fld">Vinculación<select id="c-link"><option value="">Todas</option><option value="linked">Vinculadas a un cliente</option><option value="unlinked">Sin vincular</option></select></label>
+    <label class="fld">Atiende<select id="c-ctrl"><option value="">Cualquiera</option><option value="human">Humano</option><option value="vambe_bot">Vambe (bot)</option><option value="n8n_agent">Agente n8n</option><option value="none">Nadie</option></select></label>
+    <label class="chk"><input type="checkbox" id="c-drafts"><span>Con borradores de IA por revisar</span></label>
+    <button class="btn pri" type="button" id="c-apply">Buscar</button><button class="btn" type="button" id="c-clear">Limpiar filtros</button>
+  </section>
+  <section class="c-list" id="list" aria-label="Conversaciones"><p class="state-cell loading-state">Cargando…</p></section>
+  <section class="c-pane" aria-live="polite">
+    <div class="chat-head" id="head"><b>Selecciona una conversación</b></div>
+    <div class="chat-msgs" id="msgs"><p class="hint">Elige una conversación para ver su historial. Los mensajes de IA se distinguen de los humanos.</p></div>
+    <div class="chat-send"><textarea rows="2" id="msg" disabled aria-label="Mensaje" placeholder="Selecciona una conversación"></textarea><button class="btn pri" type="button" id="send" disabled>Enviar</button></div>
+  </section>
 </section>
+<p class="hint" id="chat-note"></p>
+
 </main></div></div>
 <script src="assets/js/app.js"></script>
 <script type="module">
-import { supabase, esc, explain, listSellers, listChannelAccounts, channelIcon, accountLabel, fmtDateTime } from '/assets/js/crm-api.js';
-const $ = (id) => document.getElementById(id);
-const params = new URLSearchParams(location.search);
-const leadFilter = params.get('lead');
-let convs = [], sellers = [], current = null, timer, seq = 0, mseq = 0;
-const ownerName = (id) => sellers.find((s) => s.id === id)?.nombre || 'Asignado';
+import { $, esc, boot, rpc, sel, supabase, flash, explain, options, fmtDateTime, HANDLED } from '/assets/js/crm2.js'
 
+const B = await boot(); if (!B) throw new Error('gate')
+const qs = new URLSearchParams(location.search)
+const S = { rows: [], cur: null, accounts: [], conv: null, msgs: [] }
+const CTRL = { none: 'Sin agente', human: 'Humano', vambe_bot: 'Vambe (bot)', n8n_agent: 'Agente n8n' }
+const ICON = { whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', email: 'Correo' }
+$('chat-note').textContent = 'El envío real al canal se realiza cuando la integración correspondiente está activa y verificada (Administración → Integraciones). Hasta entonces, los mensajes quedan en cola de envío.'
+$('c-project').innerHTML = options(B.projects.map((p) => [p.id, p.name]), '', 'Todos')
+
+async function loadCatalogs() {
+  S.accounts = await sel(supabase.from('channel_accounts').select('id,display_name,channels(code,name)').order('display_name')).catch(() => [])
+  $('c-channel').innerHTML = options(S.accounts.map((a) => [a.id, `${a.channels?.name || ''} · ${a.display_name}`]), '', 'Todos')
+  const prov = await sel(supabase.from('conversations').select('origin').not('origin', 'is', null).limit(500)).catch(() => [])
+  $('c-origin').innerHTML = options([...new Set(prov.map((p) => p.origin))].map((o) => [o, o]), '', 'Todos')
+}
 async function loadList() {
-  const mine = ++seq;
-  try {
-    let q = supabase.from('conversations').select('id,lead_id,channel_account_id,contact_label,last_message_at,last_message_preview,leads(id,name,empleado_id),channel_accounts(id,display_name,phone_number,channels(code,name))')
-      .order('last_message_at', { ascending: false, nullsFirst: false }).limit(100);
-    if (leadFilter) q = q.eq('lead_id', leadFilter);
-    if ($('f-acc').value) q = q.eq('channel_account_id', $('f-acc').value);
-    if ($('f-act').value) q = q.gte('last_message_at', new Date(Date.now() - Number($('f-act').value) * 86400000).toISOString());
-    const { data, error } = await q;
-    if (error) throw error;
-    if (mine !== seq) return;
-    const t = $('q').value.trim().toLowerCase(), o = $('f-owner').value;
-    convs = data.filter((c) => (!o || c.leads?.empleado_id === o) &&
-      (!t || [c.leads?.name, c.contact_label, c.last_message_preview].some((x) => (x || '').toLowerCase().includes(t))));
-    $('list').innerHTML = convs.length ? convs.map((c) => {
-      const code = c.channel_accounts?.channels?.code;
-      return `<button type="button" class="chat-item" role="listitem" data-id="${esc(c.id)}" aria-current="${current === c.id}">
-        <b><span>${esc(c.leads?.name || c.contact_label || 'Contacto sin cliente asociado')}</span><span class="client-meta">${c.last_message_at ? fmtDateTime(c.last_message_at) : ''}</span></b>
-        <span class="sub">${channelIcon(code, 14)} ${esc(c.channel_accounts?.display_name || '')}${c.leads ? ' · ' + esc(ownerName(c.leads.empleado_id)) : ''}</span>
-        <span class="sub">${esc(c.last_message_preview || 'Sin mensajes')}</span></button>`;
-    }).join('') : `<p class="state-cell"><b>${leadFilter ? 'Este cliente todavía no tiene conversaciones registradas.' : 'Sin conversaciones registradas.'}</b>Aparecerán cuando una integración las almacene.</p>`;
-    if (leadFilter && !current && convs.length === 1) openConv(convs[0].id);
-    const want = params.get('conv'); if (want && !current && convs.some((c) => c.id === want)) openConv(want);
-  } catch (e) { if (mine === seq) $('list').innerHTML = `<p class="state-cell error-state"><b>No se pudieron cargar las conversaciones</b>${esc(explain(e))}</p>`; }
+  let q = supabase.from('conversations').select('id,last_message_at,last_message_preview,contact_label,origin,controller,controller_lease_until,assigned_to,opportunity_id,project_id,channel_account_id,channel_accounts(display_name,channels(code,name)),opportunities(prospect_companies(name)),projects(name)').order('last_message_at', { ascending: false, nullsFirst: false }).limit(200)
+  if ($('c-project').value) q = q.eq('project_id', $('c-project').value)
+  if ($('c-channel').value) q = q.eq('channel_account_id', $('c-channel').value)
+  if ($('c-origin').value) q = q.eq('origin', $('c-origin').value)
+  if ($('c-owner').value === 'me') q = q.eq('assigned_to', B.me); else if ($('c-owner').value === 'none') q = q.is('assigned_to', null)
+  if ($('c-link').value === 'linked') q = q.not('opportunity_id', 'is', null); else if ($('c-link').value === 'unlinked') q = q.is('opportunity_id', null)
+  if ($('c-ctrl').value) q = q.eq('controller', $('c-ctrl').value)
+  if (qs.get('opp')) q = q.eq('opportunity_id', qs.get('opp'))
+  let rows = await sel(q)
+  const term = $('c-q').value.trim().toLowerCase()
+  if (term) rows = rows.filter((r) => [r.contact_label, r.last_message_preview, r.opportunities?.prospect_companies?.name].some((x) => String(x || '').toLowerCase().includes(term)))
+  if ($('c-drafts').checked) { const d = await sel(supabase.from('messages').select('conversation_id').eq('delivery_status', 'draft')); const ids = new Set(d.map((x) => x.conversation_id)); rows = rows.filter((r) => ids.has(r.id)) }
+  S.rows = rows; drawList()
 }
+function drawList() {
+  $('list').innerHTML = S.rows.map((c) => {
+    const name = c.opportunities?.prospect_companies?.name || c.contact_label || 'Contacto sin identificar'
+    return `<button class="conv-item" data-id="${esc(c.id)}" aria-current="${c.id === S.cur}"><b><span>${esc(name)}</span><small>${c.last_message_at ? fmtDateTime(c.last_message_at) : ''}</small></b>
+      <span class="sub">${esc(c.last_message_preview || '')}</span>
+      <span class="conv-tags"><span class="pill p-info">${esc(ICON[c.channel_accounts?.channels?.code] || c.channel_accounts?.channels?.name || 'Canal')}</span>${c.origin ? `<span class="pill p-mute">${esc(c.origin)}</span>` : ''}<span class="pill ${c.controller === 'human' ? 'p-good' : c.controller === 'none' ? 'p-mute' : 'p-warn'}">${esc(CTRL[c.controller])}</span>${c.opportunity_id ? '' : '<span class="pill p-warn">Sin vincular</span>'}</span></button>`
+  }).join('') || '<p class="empty-note" style="margin:12px">Sin conversaciones. Se mostrarán cuando una integración de canal esté activa y reciba mensajes.</p>'
+}
+$('list').addEventListener('click', (e) => { const b = e.target.closest('.conv-item'); if (b) openConv(b.dataset.id) })
 
-async function signed(att) {
-  const { data } = await supabase.storage.from(att.bucket).createSignedUrl(att.storage_path, 300);
-  return data?.signedUrl || null;
+async function openConv(id) {
+  S.cur = id; drawList(); document.getElementById('shell').classList.add('open')
+  const c = S.rows.find((r) => r.id === id); S.conv = c
+  const msgs = await sel(supabase.from('messages').select('id,direction,body,sent_at,handled_by,delivery_status,sender_empleado_id').eq('conversation_id', id).order('sent_at')).catch((e) => { flash(explain(e), 'err'); return [] })
+  S.msgs = msgs
+  const name = c.opportunities?.prospect_companies?.name || c.contact_label || 'Contacto sin identificar'
+  const lease = c.controller_lease_until && new Date(c.controller_lease_until) > new Date()
+  $('head').innerHTML = `<div style="flex:1"><b>${esc(name)}</b><div class="conv-tags"><span class="pill p-info">${esc(c.channel_accounts?.channels?.name || 'Canal')} · ${esc(c.channel_accounts?.display_name || '')}</span>
+    <span class="pill p-mute">Origen: ${esc(c.origin || 'directo')}</span><span class="pill p-mute">Proyecto: ${esc(c.projects?.name || '—')}</span><span class="pill ${c.controller === 'human' ? 'p-good' : 'p-warn'}">Atiende: ${esc(CTRL[c.controller])}${c.controller !== 'none' && !lease ? ' (vencido)' : ''}</span></div></div>
+    <div class="filter-actions">${c.opportunity_id ? `<a class="btn sm" href="contacts-detail.html?id=${esc(c.opportunity_id)}">Expediente</a>` : '<button class="btn sm" id="a-link">Vincular a cliente</button>'}
+    <button class="btn sm" id="a-take">Tomar control</button><button class="btn sm" id="a-rel">Liberar</button></div>`
+  drawMsgs(); const ok = true
+  $('msg').disabled = !ok; $('send').disabled = !ok; $('msg').placeholder = 'Escribe un mensaje (queda en cola hasta que la integración esté activa)'
+  $('a-take').onclick = () => act('take'); $('a-rel').onclick = () => act('release')
+  $('a-link')?.addEventListener('click', linkDialog)
+  subscribe(id)
 }
-async function loadMsgs() {
-  if (!current) return;
-  const mine = ++mseq, id = current;
+async function act(action, extra = {}) { try { await rpc('crm_conversation_action', { p_id: S.cur, p_action: action, p_opp: extra.opp || null, p_to: null }); await loadList(); openConv(S.cur) } catch (e) { flash(explain(e), 'err') } }
+async function linkDialog() {
+  const q = prompt('Busca el cliente por empresa, contacto, correo o teléfono'); if (!q) return
+  try { const r = await rpc('crm_search_opportunities', { p_filter: { q }, p_limit: 8, p_offset: 0 })
+    if (!r.rows.length) return flash('Sin coincidencias', 'warn')
+    const pick = prompt(r.rows.map((o, i) => `${i + 1}. ${o.company_name} (${o.project_name})`).join('\n') + '\n\nNúmero a vincular:'); const o = r.rows[Number(pick) - 1]; if (o) act('link', { opp: o.id })
+  } catch (e) { flash(explain(e), 'err') }
+}
+function drawMsgs() {
+  $('msgs').innerHTML = S.msgs.map((m) => {
+    const out = m.direction === 'outbound'; const kind = m.handled_by
+    const cls = `bubble ${out ? 'out' : ''} ${kind === 'ai' ? 'ai' : kind === 'human' ? 'human' : ''} ${m.delivery_status === 'draft' ? 'draft' : ''}`
+    const state = { draft: 'Borrador de IA: requiere revisión', approved: 'En cola de envío', rejected: 'Rechazado', failed: 'Falló el envío', sent: 'Enviado' }[m.delivery_status] || ''
+    return `<div class="${cls}"><div class="who"><span class="pill ${kind === 'ai' ? 'p-warn' : kind === 'human' ? 'p-good' : 'p-mute'}">${esc(HANDLED[kind] || kind)}</span>${state ? `<span>${state}</span>` : ''}</div>${esc(m.body || '[adjunto]')}<span class="t">${fmtDateTime(m.sent_at)}</span>
+      ${m.delivery_status === 'draft' ? `<div class="draft-bar"><button class="btn sm pri" data-ap="${esc(m.id)}">Aprobar</button><button class="btn sm" data-ed="${esc(m.id)}">Editar y aprobar</button><button class="btn sm" data-rj="${esc(m.id)}">Rechazar</button></div>` : ''}</div>`
+  }).join('') || '<p class="hint">Sin mensajes.</p>'
+  $('msgs').scrollTop = $('msgs').scrollHeight
+}
+$('msgs').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-ap],[data-ed],[data-rj]'); if (!a) return
   try {
-    const { data, error } = await supabase.from('messages').select('id,direction,message_type,body,sent_at,message_attachments(id,bucket,storage_path,file_name,mime_type)').eq('conversation_id', id).order('sent_at', { ascending: true }).limit(500);
-    if (error) throw error;
-    if (mine !== mseq || id !== current) return;
-    const html = await Promise.all(data.map(async (m) => {
-      const atts = await Promise.all((m.message_attachments || []).map(async (a) => {
-        const url = await signed(a);
-        if (!url) return `<span class="hint">Adjunto no disponible: ${esc(a.file_name || '')}</span>`;
-        return (a.mime_type || '').startsWith('image/') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(url)}" alt="${esc(a.file_name || 'Imagen')}" style="max-width:100%;border-radius:8px;margin-top:6px"></a>`
-          : `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">📎 ${esc(a.file_name || 'Documento')}</a>`;
-      }));
-      return `<div class="bubble ${m.direction === 'outbound' ? 'out' : ''}">${esc(m.body || '')}${atts.length ? '<br>' + atts.join('<br>') : ''}<span class="t">${m.direction === 'outbound' ? 'Enviado' : 'Recibido'} · ${fmtDateTime(m.sent_at)}</span></div>`;
-    }));
-    const box = $('msgs'), stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    box.innerHTML = html.join('') || '<p class="hint">Esta conversación no tiene mensajes almacenados.</p>';
-    if (stick || true) box.scrollTop = box.scrollHeight;
-  } catch (e) { $('msgs').innerHTML = `<p class="state-cell error-state">${esc(explain(e))}</p>`; }
+    if (a.dataset.rj) await rpc('crm_review_draft', { p_message: a.dataset.rj, p_action: 'reject', p_body: null })
+    else { let body = null; if (a.dataset.ed) { body = prompt('Edita la respuesta', S.msgs.find((m) => m.id === a.dataset.ed)?.body || ''); if (body == null) return } await rpc('crm_review_draft', { p_message: a.dataset.ap || a.dataset.ed, p_action: 'approve', p_body: body }) }
+    openConv(S.cur)
+  } catch (err) { flash(explain(err), 'err') }
+})
+$('send').onclick = async () => {
+  const t = $('msg').value.trim(); if (!t || !S.cur) return
+  try { await rpc('crm_queue_message', { p_conv: S.cur, p_body: t }); $('msg').value = ''; flash('Mensaje en cola de envío'); openConv(S.cur) } catch (e) { flash(explain(e), 'err') }
 }
-function openConv(id) {
-  current = id; const c = convs.find((x) => x.id === id);
-  $('shell').classList.add('open');
-  document.querySelectorAll('.chat-item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.id === id)));
-  $('head').innerHTML = c ? `<b>${esc(c.leads?.name || c.contact_label || 'Contacto')}</b><br><span class="client-meta">${channelIcon(c.channel_accounts?.channels?.code, 14)} ${esc(c.channel_accounts?.display_name || '')}${c.leads ? ` · Responsable: ${esc(ownerName(c.leads.empleado_id))} · <a href="contacts-detail.html?id=${encodeURIComponent(c.lead_id)}">Ver expediente</a>` : ' · Sin cliente asociado'}</span>` : '';
-  $('msgs').innerHTML = '<p class="hint">Cargando mensajes…</p>';
-  loadMsgs();
+let ch = null
+function subscribe(id) {
+  if (ch) supabase.removeChannel(ch)
+  ch = supabase.channel('chat-' + id).on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, async () => {
+    S.msgs = await sel(supabase.from('messages').select('id,direction,body,sent_at,handled_by,delivery_status,sender_empleado_id').eq('conversation_id', id).order('sent_at')); drawMsgs()
+  }).subscribe()
 }
-$('list').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) openConv(b.dataset.id); });
-$('back').addEventListener('click', () => { $('shell').classList.remove('open'); });
-['f-acc', 'f-owner', 'f-act'].forEach((i) => $(i).addEventListener('change', loadList));
-$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(loadList, 250); });
+$('c-apply').onclick = () => loadList().catch((e) => flash(explain(e), 'err'))
+$('c-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('c-apply').click() })
+$('c-clear').onclick = () => { ['c-q', 'c-project', 'c-channel', 'c-origin', 'c-owner', 'c-link', 'c-ctrl'].forEach((i) => { $(i).value = '' }); $('c-drafts').checked = false; history.replaceState(null, '', location.pathname); qs.delete('opp'); loadList() }
+await loadCatalogs(); await loadList()
+if (qs.get('conv')) openConv(qs.get('conv'))
 
-(async () => {
-  const [s, a] = await Promise.allSettled([listSellers(), listChannelAccounts()]);
-  if (s.status === 'fulfilled') { sellers = s.value; $('f-owner').insertAdjacentHTML('beforeend', sellers.map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)}</option>`).join('')); }
-  if (a.status === 'fulfilled') $('f-acc').insertAdjacentHTML('beforeend', a.value.map((x) => `<option value="${esc(x.id)}">${esc(accountLabel(x))}</option>`).join(''));
-  await loadList();
-  // Tiempo real: solo llegan filas que el usuario puede ver (RLS).
-  let rt;
-  supabase.channel('chat-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => {
-    clearTimeout(rt); rt = setTimeout(() => { loadList(); if (current && p.new?.conversation_id === current) loadMsgs(); }, 300);
-  }).on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, () => { clearTimeout(rt); rt = setTimeout(loadList, 300); }).subscribe();
-})();
 </script>
 </body>
 </html>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administración | ESCAPPARATE CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/crm.css">
+<script type="module" src="/assets/js/auth-guard.js"></script>
+</head>
+<body data-app="rapport">
+<div class="app">
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="index.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
+<div class="main">
+<header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
+<main class="ct" id="main">
+<div class="ph"><div><div class="crumb">CRM / Administración</div><h1>Administración</h1><p>Equipo, organizaciones, proyectos, membresías, permisos e integraciones.</p></div>
+  <div class="row"></div></div>
+<div id="flash" class="crm-flash" role="status" hidden></div>
+<div class="chips tabs" id="tabs" role="tablist" aria-label="Secciones"></div>
+<div class="card" id="body"><p class="state-cell loading-state">Cargando…</p></div>
+
+</main></div></div>
+<script src="assets/js/app.js"></script>
+<script type="module">
+import { $, esc, boot, rpc, sel, supabase, flash, explain, options, dialog, fmtDateTime, pill, ROLES, SKILLS } from '/assets/js/crm2.js'
+
+const B = await boot(); if (!B) throw new Error('gate')
+if (!B.manager) { $('main').innerHTML = '<div class="card gate"><h2>Acceso restringido</h2><p>Esta sección es para administradores y supervisores.</p></div>'; throw new Error('forbidden') }
+const orgs = [...new Map(B.projects.map((p) => [p.organization_id, p.organization_id])).keys()]
+const orgName = Object.fromEntries(B.ctx.memberships.map((m) => [m.organization_id, m.organization]))
+const S = { tab: 'equipo', org: orgs[0] }
+const TABS = [['equipo', 'Equipo y membresías'], ['proyectos', 'Organizaciones, proyectos y journey'], ['integraciones', 'Integraciones'], ['importaciones', 'Importaciones']]
+const PROV = { vambe: 'Vambe', pabbly: 'Pabbly', n8n: 'n8n', traz: 'TRAZ', crm_externo: 'CRM externo', whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', email: 'Correo' }
+const isAdmin = (org) => B.ctx.memberships.some((m) => m.role === 'admin' && m.organization_id === org)
+function tabs() { $('tabs').innerHTML = TABS.map(([k, t]) => `<button type="button" role="tab" class="chip" data-t="${k}" aria-selected="${k === S.tab}">${t}</button>`).join('') }
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.tab = b.dataset.t; tabs(); render() })
+async function render() { $('body').innerHTML = '<p class="state-cell loading-state">Cargando…</p>'; try { await ({ equipo, proyectos, integraciones, importaciones })[S.tab]($('body')) } catch (e) { $('body').innerHTML = `<p class="state-cell error-state">${esc(explain(e))}</p>` } }
+const orgPicker = () => (orgs.length > 1 ? `<label class="fld">Organización<select id="org">${options(orgs.map((o) => [o, orgName[o]]), S.org)}</select></label>` : `<span class="hint">${esc(orgName[S.org])}</span>`)
+const bindOrg = (el) => el.querySelector('#org')?.addEventListener('change', (e) => { S.org = e.target.value; render() })
+const projName = (id) => B.projects.find((p) => p.id === id)?.name || 'Todos los proyectos'
+
+/* ---------- Equipo ---------- */
+async function equipo(el) {
+  const t = await rpc('crm_list_team', { p_org: S.org }); const adm = isAdmin(S.org)
+  const by = new Map(); t.memberships.forEach((m) => { if (!by.has(m.empleado_id)) by.set(m.empleado_id, []); by.get(m.empleado_id).push(m) })
+  const people = new Map(t.employees.map((e) => [e.id, e]))
+  el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Equipo</h2><span class="sp"></span>${orgPicker()}${adm ? '<button class="btn pri" id="auth">Autorizar persona</button>' : ''}</div>
+    <p class="hint">Sin membresía explícita, una persona no tiene acceso comercial. Un colaborador puede participar en varios proyectos con distintas habilidades (multiskill). No se crean cuentas desde aquí: las personas deben existir en Autenticación y en empleados.</p>
+    <div class="tw"><table class="contacts-table"><thead><tr><th>Persona</th><th>Membresías</th><th></th></tr></thead><tbody>
+    ${t.employees.map((e) => `<tr><td><b>${esc(e.nombre)}</b><span class="client-meta">${esc(e.correo || '')}${e.numero_empleado ? ' · #' + esc(e.numero_empleado) : ''}</span></td>
+      <td>${(by.get(e.id) || []).map((m) => `<div>${pill(m.is_active ? 'p-good' : 'p-mute', ROLES[m.role])} ${esc(projName(m.project_id))} <span class="hint">${(m.skills || []).map((s) => SKILLS[s]).join(' · ') || ''}</span>${adm ? ` <button class="btn sm" data-m='${esc(JSON.stringify(m))}'>Editar</button>` : ''}</div>`).join('') || '<span class="pill p-mute">Sin acceso</span>'}</td>
+      <td class="actions">${adm ? `<button class="btn sm" data-new="${esc(e.id)}">Agregar membresía</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <h3>Identidades para reconocer responsables en importaciones</h3><p class="hint">Un alias verificado vincula un nombre del Excel con una persona. Sin alias ni coincidencia única y autorizada, el responsable queda disponible para revisión (nunca se crean usuarios).</p>
+    ${adm ? '<button class="btn sm" id="alias">Agregar alias</button>' : ''}<div class="tw"><table class="contacts-table"><tbody>${t.aliases.map((a) => `<tr><td class="mono">${esc(a.label)}</td><td>${esc(people.get(a.empleado_id)?.nombre || '—')}</td><td>${pill(a.is_active ? 'p-good' : 'p-mute', a.is_active ? 'Activo' : 'Inactivo')}</td></tr>`).join('') || '<tr><td class="state-cell">Sin alias</td></tr>'}</tbody></table></div>`
+  bindOrg(el)
+  const member = (m, empId) => {
+    const emp = m?.empleado_id || empId
+    const d = dialog(m ? 'Editar membresía' : 'Autorizar acceso', `<form class="form"><p><b>${esc(people.get(emp)?.nombre || '')}</b></p>
+      <div class="field"><label>Alcance</label><select name="project" ${m ? 'disabled' : ''}>${options(B.projects.filter((p) => p.organization_id === S.org).map((p) => [p.id, p.name]), m?.project_id || '', 'Toda la organización')}</select></div>
+      <div class="field"><label>Rol</label><select name="role" ${m ? 'disabled' : ''}>${options(Object.entries(ROLES), m?.role || 'vendedor')}</select></div>
+      <div class="field"><label class="lbl">Habilidades comerciales</label>${Object.entries(SKILLS).map(([k, v]) => `<label class="chk"><input type="checkbox" name="s" value="${k}" ${m?.skills?.includes(k) ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
+      <label class="chk"><input type="checkbox" name="active" ${m?.is_active === false ? '' : 'checked'}><span>Activa</span></label><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+    d.body.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const fd = new FormData(e.target)
+      try { await rpc('crm_save_membership', { p_org: S.org, p_project: m ? m.project_id : fd.get('project') || null, p_empleado: emp, p_role: m ? m.role : fd.get('role'), p_skills: fd.getAll('s'), p_active: !!fd.get('active') }); d.close(); flash('Membresía guardada'); render() } catch (err) { d.msg(explain(err)) } }
+  }
+  el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => member(JSON.parse(b.dataset.m))))
+  el.querySelectorAll('[data-new]').forEach((b) => (b.onclick = () => member(null, b.dataset.new)))
+  el.querySelector('#auth')?.addEventListener('click', () => { const emp = prompt('Escribe el nombre exacto de la persona a autorizar'); const e = t.employees.find((x) => x.nombre.toLowerCase() === (emp || '').trim().toLowerCase()); e ? member(null, e.id) : emp && flash('No se encontró una persona con ese nombre', 'warn') })
+  el.querySelector('#alias')?.addEventListener('click', () => {
+    const d = dialog('Alias verificado', `<form class="form"><div class="field"><label>Nombre tal como aparece en el Excel</label><input name="label" required></div><div class="field"><label>Persona</label><select name="emp" required>${options(t.employees.map((e) => [e.id, e.nombre]), '', 'Selecciona…')}</select></div><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+    d.body.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); try { await rpc('crm_save_alias', { p_org: S.org, p_label: f.label, p_empleado: f.emp, p_active: true }); d.close(); render() } catch (err) { d.msg(explain(err)) } }
+  })
+}
+
+/* ---------- Organizaciones, proyectos y journey ---------- */
+async function proyectos(el) {
+  const adm = isAdmin(S.org)
+  const projs = await sel(supabase.from('projects').select('id,name,code,timezone,goals,is_active').eq('organization_id', S.org).order('name'))
+  el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Proyectos</h2><span class="sp"></span>${orgPicker()}${adm ? '<button class="btn pri" id="np">Nuevo proyecto</button>' : ''}</div>
+    <p class="hint">Cada proyecto tiene su journey y sus campos propios; los stands del Foro ESG no se imponen a otros productos.</p>
+    <div class="tw"><table class="contacts-table"><thead><tr><th>Proyecto</th><th>Código</th><th>Zona horaria</th><th>Metas</th><th>Activo</th><th></th></tr></thead><tbody>
+    ${projs.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td class="mono">${esc(p.code)}</td><td>${esc(p.timezone)}</td><td>${Object.entries(p.goals || {}).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ') || '—'}</td><td>${pill(p.is_active ? 'p-good' : 'p-mute', p.is_active ? 'Activo' : 'Inactivo')}</td>
+      <td class="actions"><button class="btn sm" data-j="${esc(p.id)}">Journey</button>${adm ? `<button class="btn sm" data-e="${esc(p.id)}">Editar</button>` : ''}</td></tr>`).join('')}</tbody></table></div><div id="jbox"></div>`
+  bindOrg(el)
+  const edit = (p) => {
+    const d = dialog(p ? 'Editar proyecto' : 'Nuevo proyecto', `<form class="form"><div class="inline"><div class="field"><label>Nombre *</label><input name="name" required value="${esc(p?.name || '')}"></div><div class="field"><label>Código *</label><input name="code" required value="${esc(p?.code || '')}" ${p ? 'disabled' : ''}></div></div>
+      <div class="field"><label>Zona horaria</label><input name="tz" value="${esc(p?.timezone || 'America/Mexico_City')}"></div>
+      <div class="inline"><div class="field"><label>Meta: oportunidades</label><input type="number" min="0" name="g1" value="${esc(p?.goals?.opportunities ?? '')}"></div><div class="field"><label>Meta: importe pactado (USD)</label><input type="number" min="0" name="g2" value="${esc(p?.goals?.agreed_usd ?? '')}"></div></div>
+      ${p ? '' : `<div class="field"><label>Journey inicial</label><select name="copy">${options(projs.map((x) => [x.id, 'Copiar de ' + x.name]), '', 'Sin journey (configurar después)')}</select></div>`}
+      <label class="chk"><input type="checkbox" name="active" ${p?.is_active === false ? '' : 'checked'}><span>Activo</span></label><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+    d.body.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const goals = {}; if (f.g1) goals.opportunities = Number(f.g1); if (f.g2) goals.agreed_usd = Number(f.g2)
+      try {
+        if (p) await sel(supabase.from('projects').update({ name: f.name.trim(), timezone: f.tz, goals, is_active: !!f.active }).eq('id', p.id).select('id'))
+        else {
+          const np = (await sel(supabase.from('projects').insert({ organization_id: S.org, name: f.name.trim(), code: f.code.trim(), timezone: f.tz, goals, is_active: !!f.active }).select('id')))[0]
+          if (f.copy) {
+            const src = (await sel(supabase.from('journeys').select('id,name').eq('project_id', f.copy).eq('is_default', true)))[0]
+            const nj = (await sel(supabase.from('journeys').insert({ project_id: np.id, name: 'Journey ' + f.name.trim(), is_default: true }).select('id')))[0]
+            const st = await sel(supabase.from('journey_stages').select('code,name,sort_order,outcome,default_temperature,requires_reason').eq('journey_id', src.id))
+            await sel(supabase.from('journey_stages').insert(st.map((s) => ({ ...s, journey_id: nj.id }))).select('id'))
+          }
+        }
+        d.close(); flash('Proyecto guardado'); render()
+      } catch (err) { d.msg(explain(err)) }
+    }
+  }
+  el.querySelector('#np')?.addEventListener('click', () => edit(null))
+  el.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => edit(projs.find((p) => p.id === b.dataset.e))))
+  el.querySelectorAll('[data-j]').forEach((b) => (b.onclick = () => journey(el.querySelector('#jbox'), b.dataset.j, adm)))
+}
+async function journey(box, pid, adm) {
+  const j = (await sel(supabase.from('journeys').select('id,name').eq('project_id', pid).eq('is_default', true)))[0]
+  if (!j) { box.innerHTML = '<p class="empty-note">Este proyecto no tiene journey. Crea uno copiando otro al editar/crear el proyecto.</p>'; return }
+  const st = await sel(supabase.from('journey_stages').select('*').eq('journey_id', j.id).order('sort_order'))
+  const TEMP = { congelador: 'Congelador', frio: 'Frío', tibio: 'Tibio', comal: 'Comal' }
+  box.innerHTML = `<div class="card" style="margin-top:12px"><div class="filter-bar"><h2 style="margin:0">${esc(j.name)}</h2><span class="sp"></span>${adm ? '<button class="btn sm" id="ns">Agregar etapa</button>' : ''}</div><div class="tw"><table class="contacts-table"><thead><tr><th>#</th><th>Etapa</th><th>Resultado</th><th>Temperatura por defecto</th><th>Exige motivo</th><th>Activa</th><th></th></tr></thead><tbody>
+    ${st.map((s) => `<tr><td>${s.sort_order}</td><td><b>${esc(s.name)}</b></td><td>${s.outcome === 'open' ? 'En curso' : s.outcome === 'won' ? 'Ganada' : 'Salida alternativa'}</td><td>${esc(TEMP[s.default_temperature] || '—')}</td><td>${s.requires_reason ? 'Sí' : 'No'}</td><td>${s.is_active ? 'Sí' : 'No'}</td><td class="actions">${adm ? `<button class="btn sm" data-s="${esc(s.id)}">Editar</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`
+  const form = (s) => {
+    const d = dialog(s ? 'Editar etapa' : 'Nueva etapa', `<form class="form"><div class="inline"><div class="field"><label>Nombre *</label><input name="name" required value="${esc(s?.name || '')}"></div><div class="field"><label>Código *</label><input name="code" required value="${esc(s?.code || '')}" ${s ? 'disabled' : ''}></div></div>
+      <div class="inline"><div class="field"><label>Orden</label><input type="number" name="ord" value="${esc(s?.sort_order ?? st.length + 1)}"></div><div class="field"><label>Resultado</label><select name="out">${options([['open', 'En curso'], ['won', 'Ganada'], ['lost', 'Salida alternativa']], s?.outcome || 'open')}</select></div></div>
+      <div class="field"><label>Temperatura por defecto</label><select name="temp">${options(Object.entries(TEMP), s?.default_temperature, 'Ninguna')}</select></div>
+      <label class="chk"><input type="checkbox" name="rr" ${s?.requires_reason ? 'checked' : ''}><span>Exige motivo al entrar</span></label><label class="chk"><input type="checkbox" name="act" ${s?.is_active === false ? '' : 'checked'}><span>Activa</span></label><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+    d.body.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target))
+      const row = { name: f.name.trim(), sort_order: Number(f.ord), outcome: f.out, default_temperature: f.temp || null, requires_reason: !!f.rr, is_active: !!f.act }
+      try { if (s) await sel(supabase.from('journey_stages').update(row).eq('id', s.id).select('id')); else await sel(supabase.from('journey_stages').insert({ ...row, code: f.code.trim(), journey_id: j.id }).select('id')); d.close(); journey(box, pid, adm) } catch (err) { d.msg(explain(err)) } }
+  }
+  box.querySelector('#ns')?.addEventListener('click', () => form(null))
+  box.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => form(st.find((s) => s.id === b.dataset.s))))
+}
+
+/* ---------- Integraciones ---------- */
+async function integraciones(el) {
+  const [conns, accts, evs] = await Promise.all([
+    sel(supabase.from('integration_connections').select('*').eq('organization_id', S.org).order('name')),
+    sel(supabase.from('channel_accounts').select('id,display_name,external_account_id,phone_number,email_address,is_active,project_id,connection_id,channels(name)').eq('organization_id', S.org)).catch(() => []),
+    sel(supabase.from('external_events').select('id,provider,event_type,status,attempts,error,received_at').eq('organization_id', S.org).order('received_at', { ascending: false }).limit(25)).catch(() => [])])
+  const adm = isAdmin(S.org) || B.ctx.memberships.some((m) => m.role === 'integraciones' && m.organization_id === S.org)
+  const people = (await rpc('crm_list_team', { p_org: S.org }).catch(() => ({ employees: [] }))).employees
+  el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Integraciones</h2><span class="sp"></span>${orgPicker()}${adm ? '<button class="btn pri" id="nc">Nueva conexión</button>' : ''}</div>
+    <p class="crm-flash warn">Esta pantalla registra la configuración. "Activa" significa habilitada en el CRM; la conexión real con Vambe, TRAZ, Meta o correo requiere el flujo n8n/webhook y credenciales guardadas fuera del navegador. Ninguna integración se considera operativa hasta verificar eventos recibidos.</p>
+    <div class="tw"><table class="contacts-table"><thead><tr><th>Conexión</th><th>Proyecto</th><th>Estado</th><th>Quién responde</th><th>Responsable de origen</th><th>Último evento</th><th></th></tr></thead><tbody>
+    ${conns.map((c) => `<tr><td><b>${esc(c.name)}</b><span class="client-meta">${esc(PROV[c.provider])}</span></td><td>${esc(projName(c.project_id))}</td><td>${pill(c.status === 'active' ? 'p-good' : c.status === 'error' ? 'p-bad' : 'p-mute', { draft: 'Borrador', active: 'Habilitada', paused: 'Pausada', error: 'Con error' }[c.status])}</td>
+      <td>${esc({ human_first: 'Humano primero (sin bot)', vambe_bot: 'Bot de Vambe', n8n_agent: 'Agente n8n' }[c.coordination_mode])}</td><td>${esc(c.origin_owner_label || '—')}${c.origin_owner_empleado_id ? ' <span class="pill p-good">vinculado</span>' : c.origin_owner_label ? ' <span class="pill p-warn">sin vincular</span>' : ''}</td><td>${fmtDateTime(c.last_event_at)}</td>
+      <td class="actions">${adm ? `<button class="btn sm" data-c="${esc(c.id)}">Editar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="state-cell"><b>Sin conexiones</b>Crea una para Pabbly (compatibilidad), Vambe u otra integración.</td></tr>'}</tbody></table></div>
+    <h3>Cuentas de canal</h3><div class="filter-bar">${adm ? '<button class="btn sm" id="na">Nueva cuenta de canal</button>' : ''}</div><div class="tw"><table class="contacts-table"><tbody>${accts.map((a) => `<tr><td>${esc(a.channels?.name)} · <b>${esc(a.display_name)}</b></td><td>${esc(projName(a.project_id))}</td><td>${esc(a.phone_number || a.email_address || a.external_account_id || '')}</td><td>${pill(a.is_active ? 'p-good' : 'p-mute', a.is_active ? 'Activa' : 'Inactiva')}</td></tr>`).join('') || '<tr><td class="state-cell">Sin cuentas de canal</td></tr>'}</tbody></table></div>
+    <h3>Eventos recientes</h3><div class="tw"><table class="contacts-table"><thead><tr><th>Recibido</th><th>Proveedor</th><th>Tipo</th><th>Estado</th><th>Intentos</th><th>Error</th></tr></thead><tbody>${evs.map((x) => `<tr><td>${fmtDateTime(x.received_at)}</td><td>${esc(x.provider)}</td><td>${esc(x.event_type)}</td><td>${pill(x.status === 'processed' ? 'p-good' : x.status === 'failed' ? 'p-bad' : 'p-warn', x.status)}</td><td>${x.attempts}</td><td>${esc(x.error || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="state-cell">Sin eventos recibidos</td></tr>'}</tbody></table></div>`
+  bindOrg(el)
+  const conn = (c) => {
+    const d = dialog(c ? 'Editar conexión' : 'Nueva conexión', `<form class="form"><div class="inline"><div class="field"><label>Proveedor</label><select name="prov" ${c ? 'disabled' : ''}>${options(Object.entries(PROV), c?.provider)}</select></div><div class="field"><label>Nombre *</label><input name="name" required value="${esc(c?.name || '')}"></div></div>
+      <div class="field"><label>Proyecto</label><select name="project">${options(B.projects.filter((p) => p.organization_id === S.org).map((p) => [p.id, p.name]), c?.project_id || '', 'Toda la organización')}</select></div>
+      <div class="inline"><div class="field"><label>Estado</label><select name="status">${options([['draft', 'Borrador'], ['active', 'Habilitada'], ['paused', 'Pausada']], c?.status || 'draft')}</select></div>
+      <div class="field"><label>Quién responde</label><select name="mode">${options([['human_first', 'Humano primero (sin bot)'], ['vambe_bot', 'Bot de Vambe'], ['n8n_agent', 'Agente n8n']], c?.coordination_mode || 'human_first')}</select></div></div>
+      <div class="inline"><div class="field"><label>Responsable de origen (etiqueta)</label><input name="olabel" value="${esc(c?.origin_owner_label || '')}" placeholder="Ej. Hannia"></div>
+      <div class="field"><label>Persona vinculada <small>(solo con identidad verificada)</small></label><select name="oemp">${options(people.map((e) => [e.id, e.nombre]), c?.origin_owner_empleado_id || '', 'Sin vincular')}</select></div></div>
+      <div class="field"><label>Referencia del secreto (nombre en el gestor de secretos; nunca la clave)</label><input name="ref" value="${esc(c?.secret_ref || '')}"></div><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+    d.body.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target))
+      const row = { project_id: f.project || null, name: f.name.trim(), status: f.status, coordination_mode: f.mode, origin_owner_label: f.olabel || null, origin_owner_empleado_id: f.oemp || null, secret_ref: f.ref || null }
+      try { if (c) await sel(supabase.from('integration_connections').update(row).eq('id', c.id).select('id')); else await sel(supabase.from('integration_connections').insert({ ...row, provider: f.prov, organization_id: S.org }).select('id')); d.close(); render() } catch (err) { d.msg(explain(err)) } }
+  }
+  el.querySelector('#nc')?.addEventListener('click', () => conn(null))
+  el.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => conn(conns.find((c) => c.id === b.dataset.c))))
+  el.querySelector('#na')?.addEventListener('click', async () => {
+    const ch = await sel(supabase.from('channels').select('id,name').order('name'))
+    const d = dialog('Nueva cuenta de canal', `<form class="form"><div class="field"><label>Canal</label><select name="ch">${options(ch.map((c) => [c.id, c.name]), '')}</select></div><div class="field"><label>Nombre *</label><input name="name" required></div>
+      <div class="inline"><div class="field"><label>ID externo de la cuenta</label><input name="ext"></div><div class="field"><label>Teléfono o correo</label><input name="addr"></div></div>
+      <div class="field"><label>Proyecto</label><select name="project">${options(B.projects.filter((p) => p.organization_id === S.org).map((p) => [p.id, p.name]), '', 'Toda la organización')}</select></div>
+      <div class="field"><label>Conexión</label><select name="conn">${options(conns.map((c) => [c.id, c.name]), '', 'Sin conexión')}</select></div><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+    d.body.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const isMail = ch.find((c) => c.id === f.ch)?.name.toLowerCase().includes('correo')
+      try { await sel(supabase.from('channel_accounts').insert({ channel_id: f.ch, display_name: f.name.trim(), external_account_id: f.ext || null, phone_number: isMail ? null : f.addr || null, email_address: isMail ? f.addr || null : null, organization_id: S.org, project_id: f.project || null, connection_id: f.conn || null }).select('id')); d.close(); render() } catch (err) { d.msg(explain(err)) } }
+  })
+}
+
+/* ---------- Importaciones ---------- */
+async function importaciones(el) {
+  const rows = await sel(supabase.from('import_batches').select('id,file_name,status,total_rows,stats,created_at,projects(name)').order('created_at', { ascending: false }).limit(50))
+  el.innerHTML = `<div class="filter-bar"><h2 style="margin:0">Historial de importaciones</h2></div><p class="hint">Las importaciones se inician desde Clientes → Importar. Un mismo archivo no se duplica: la reimportación conserva registros y asignaciones existentes.</p>
+    <div class="tw"><table class="contacts-table"><thead><tr><th>Archivo</th><th>Proyecto</th><th>Estado</th><th>Filas</th><th>Resultado</th><th>Fecha</th></tr></thead><tbody>
+    ${rows.map((b) => `<tr><td>${esc(b.file_name || '—')}</td><td>${esc(b.projects?.name || '')}</td><td>${pill(b.status === 'committed' ? 'p-good' : b.status === 'partial' || b.status === 'failed' ? 'p-warn' : 'p-info', b.status)}</td><td>${b.total_rows}</td><td>${Object.entries(b.stats || {}).map(([k, v]) => `${esc(k)}: ${v}`).join(' · ')}</td><td>${fmtDateTime(b.created_at)}</td></tr>`).join('') || '<tr><td colspan="6" class="state-cell">Sin importaciones</td></tr>'}</tbody></table></div>`
+}
+tabs(); render()
+
+</script>
+</body>
+</html>

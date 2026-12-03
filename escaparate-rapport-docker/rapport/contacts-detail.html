@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Expediente del cliente | ESCAPPARATE CRM</title>
+<title>Expediente | ESCAPPARATE CRM</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/app.css">
@@ -12,97 +12,228 @@
 </head>
 <body data-app="rapport">
 <div class="app">
-<aside class="sb" aria-label="Navegación principal"><a class="brand" href="contacts.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
+<aside class="sb" aria-label="Navegación principal"><a class="brand" href="index.html"><span class="mk">E</span><span>ESCAPPARATE<small>CRM</small></span></a><nav class="nav"></nav><div class="foot"><a href="../../index.html?logout=1">Cerrar sesión</a></div></aside>
 <div class="main">
 <header class="tb"><button class="ib burger" type="button" data-burger aria-label="Abrir menú" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span class="sp"></span><button class="ib" type="button" data-theme-toggle aria-label="Cambiar tema"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg></button><a class="av" href="profile.html" aria-label="Tu perfil">··</a></header>
-<main class="ct" id="main"><div class="card state-cell" id="boot">Cargando expediente…</div></main>
-</div></div>
+<main class="ct" id="main">
+<div class="ph"><div><div class="crumb">CRM / Clientes / Expediente</div><h1>Expediente del cliente</h1><p>Perfil, oportunidades, historial, seguimiento, contratos y conversaciones.</p></div>
+  <div class="row"></div></div>
+<div id="flash" class="crm-flash" role="status" hidden></div>
+<div class="card" id="head"><p class="state-cell loading-state">Cargando expediente…</p></div>
+<div class="chips tabs" id="tabs" role="tablist" aria-label="Secciones del expediente"></div>
+<div id="tab-body"></div>
+
+</main></div></div>
 <script src="assets/js/app.js"></script>
 <script type="module">
-import { esc, explain, getLead, listSellers, listInteractions, listLeadAppointments, listLeadTickets, listLeadProducts, listLeadCampaigns,
-  listLeadConversations, assignLead, newKey, fmtDateTime, fmtDate, channelIcon, LABELS, currentUserId, getRole, isManagerRole, stagePill } from '/assets/js/crm-api.js';
-import { renderOpportunities, renderSales } from '/assets/js/crm-opportunities.js';
-import { openInteractionModal } from '/assets/js/crm-interaction-modal.js';
+import { $, esc, boot, rpc, sel, supabase, flash, explain, dialog, options, newKey, fmtDate, fmtDateTime, money, tempPill, alertPill, contractPill, paymentPill, stagePill,
+  TEMPS, CONTRACT, PAYMENT, MEDIA, OUTCOME, ITYPE, HANDLED, SKILLS, todayISO } from '/assets/js/crm2.js'
 
-const id = new URLSearchParams(location.search).get('id');
-const main = document.getElementById('main');
-let lead, sellers = [], me = null, role = null;
-const name = (sid) => sid === me ? 'Tú' : (sellers.find((s) => s.id === sid)?.nombre || 'Usuario');
-const part = async (p, fn) => { try { return fn(await p); } catch (e) { return `<p class="hint error-state">${esc(explain(e))}</p>`; } };
-const empty = (t) => `<p class="hint">${t}</p>`;
+const B = await boot(); if (!B) throw new Error('gate')
+const id = new URLSearchParams(location.search).get('id')
+if (!id) { $('head').innerHTML = '<p class="state-cell">Falta el identificador del expediente.</p>'; throw new Error('no id') }
+const D = { v: null, stages: [], tab: 'perfil' }
+const TABS = [['perfil', 'Perfil'], ['opps', 'Oportunidades'], ['historial', 'Historial'], ['seguimiento', 'Seguimiento'], ['dinero', 'Contratos y pagos'], ['chats', 'Conversaciones']]
 
-async function load() {
-  if (!id) { main.innerHTML = '<div class="card"><h2>Cliente no encontrado</h2><a class="btn pri" href="contacts.html">Volver a Clientes</a></div>'; return; }
-  try { lead = await getLead(id); } catch (e) { main.innerHTML = `<div class="card"><h2>No se pudo cargar el expediente</h2><p>${esc(explain(e))}</p><a class="btn pri" href="contacts.html">Volver</a></div>`; return; }
-  if (!lead) { main.innerHTML = '<div class="card"><h2>Cliente no encontrado</h2><p>No existe o no tienes permiso para verlo.</p><a class="btn pri" href="contacts.html">Volver</a></div>'; return; }
-  me = await currentUserId(); role = await getRole();
-  try { sellers = await listSellers(); } catch { sellers = []; }
-  document.title = lead.name + ' | ESCAPPARATE CRM';
-  const e = encodeURIComponent(lead.id);
-  const unassigned = !lead.empleado_id, isMgr = isManagerRole(role);
-  main.innerHTML = `
-  <div class="ph"><div><div class="crumb"><a href="contacts.html">Clientes</a> / ${esc(lead.name)}</div><h1>${esc(lead.name)}</h1><p>${esc(lead.company || 'Sin empresa')}</p></div>
-    <div class="row"><a class="btn" href="inbox.html?lead=${e}">Chat</a><a class="btn" href="contacts-form.html?id=${e}">Editar</a><button class="btn pri" id="b-int" type="button">Registrar interacción</button></div></div>
-  <div class="g g21"><div class="g">
-    <div id="flash" class="crm-flash" role="status" hidden></div>
-    <section class="card"><h2>Información general</h2><dl class="facts">
-      <div><dt>Correo</dt><dd>${esc(lead.email || '—')}</dd></div><div><dt>Teléfono</dt><dd>${esc(lead.phone || '—')}</dd></div>
-      <div><dt>Clasificación</dt><dd>${esc(lead.classification || 'Sin clasificar')}</dd></div><div><dt>Origen</dt><dd>${lead.source === 'referred' ? 'Referido' : 'Nuevo'}</dd></div>
-      <div><dt>Alta</dt><dd>${fmtDate(lead.created_at)}</dd></div><div><dt>Última interacción</dt><dd>${lead.last_interaction_at ? fmtDateTime(lead.last_interaction_at) : '—'}</dd></div></dl>
-      ${lead.notes ? `<h3 style="margin-top:14px;font-size:14px">Notas iniciales</h3><p style="white-space:pre-wrap">${esc(lead.notes)}</p>` : ''}</section>
-    <section class="card"><h2>Seguimiento comercial</h2><p class="hint">Cada producto tiene su propia etapa. La clasificación del cliente (“${esc(lead.classification || 'Sin clasificar')}”) se registra en interacciones y es independiente de la etapa comercial.</p><div id="s-opps">Cargando…</div></section>
-    <section class="card"><h2>Ventas</h2><div id="s-sales">Cargando…</div></section>
-    <section class="card"><h2>Historial de interacciones</h2><div id="s-log">Cargando…</div></section>
-    <section class="card"><h2>Citas <span class="sec-actions"><a class="btn" href="meetings-form.html?lead=${e}">Nueva cita</a></span></h2><div id="s-appt">Cargando…</div></section>
-    <section class="card"><h2>Tickets <span class="sec-actions"><a class="btn" href="tickets.html?lead=${e}&new=1">Nuevo ticket</a></span></h2><div id="s-tick">Cargando…</div></section>
-  </div><div class="g">
-    <section class="card"><h2>Responsable comercial</h2><p id="owner-name"><b>${esc(lead.empleado_id ? name(lead.empleado_id) : 'Sin asignar')}</b></p>
-      ${!isMgr ? '' : `<div class="stack"><div class="field"><label for="owner-sel">${lead.empleado_id ? 'Reasignar a' : 'Asignar a'}</label><select id="owner-sel"><option value="">Selecciona vendedor</option>${sellers.filter((s) => s.id !== lead.empleado_id).map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')}</select></div>
-      <div class="field"><label for="owner-reason">Motivo (obligatorio)</label><input id="owner-reason" maxlength="300"></div>
-      <button class="btn" id="owner-save" type="button">Asignar</button></div><p class="dlg-msg" id="owner-msg" role="alert"></p>`}</section>
-    <section class="card"><h2>Campañas asociadas</h2><div id="s-links">Cargando…</div></section>
-    <section class="card"><h2>Conversaciones</h2><div id="s-conv">Cargando…</div></section>
-  </div></div>`;
-
-  const flash = sessionStorage.getItem('crm-flash');
-  if (flash) { sessionStorage.removeItem('crm-flash'); const f = document.getElementById('flash'); f.textContent = flash; f.hidden = false; }
-  const ctx = { lead, role, name, onChanged: load, unassigned };
-  if (unassigned) {
-    const f = document.getElementById('flash'); f.textContent = 'Este cliente no tiene responsable. Asígnalo a un vendedor antes de registrar actividades, citas, tickets, oportunidades o ventas.'; f.hidden = false; f.classList.add('warn');
-    document.getElementById('b-int').disabled = true;
-    document.querySelectorAll('a[href^="meetings-form.html"],a[href^="tickets.html?lead"][href*="new=1"]').forEach((a) => { a.removeAttribute('href'); a.classList.add('disabled'); a.setAttribute('aria-disabled', 'true'); });
-  }
-  renderOpportunities(document.getElementById('s-opps'), ctx);
-  renderSales(document.getElementById('s-sales'), ctx);
-  document.getElementById('b-int').addEventListener('click', () => openInteractionModal({ lead, onSaved: load }));
-  document.getElementById('owner-save')?.addEventListener('click', async (ev) => {
-    const sel = document.getElementById('owner-sel').value, msg = document.getElementById('owner-msg'), why = document.getElementById('owner-reason').value.trim();
-    msg.textContent = '';
-    if (!sel) { msg.textContent = 'Elige un vendedor.'; return; }
-    if (!why) { msg.textContent = 'El motivo es obligatorio.'; return; }
-    ev.target.disabled = true;
-    try { await assignLead(lead.id, sel, why, newKey()); load(); }
-    catch (err) { msg.textContent = explain(err); ev.target.disabled = false; }
-  });
-
-  const set = (sid, html) => { const el = document.getElementById(sid); if (el) el.innerHTML = html; };
-  part(listInteractions(lead.id), (rows) => rows.length ? `<ol class="tl">${rows.map((r) => {
-    const cls = r.new_classification ? `<br><b>Clasificación:</b> ${esc(r.previous_classification || 'Sin clasificar')} → ${esc(r.new_classification)}` : '';
-    const own = r.new_empleado_id ? `<br><b>Responsable:</b> ${esc(name(r.previous_empleado_id))} → ${esc(name(r.new_empleado_id))}` : '';
-    const extra = [r.products?.name && 'Producto: ' + r.products.name, r.campaigns?.name && 'Campaña: ' + r.campaigns.name].filter(Boolean).map(esc).join(' · ');
-    return `<li><b>${esc(LABELS.interaction[r.interaction_type] || r.interaction_type)}</b>${cls}${own}
-      ${r.notes ? `<br>${esc(r.notes)}` : ''}${r.reason ? `<br><i>Motivo: ${esc(r.reason)}</i>` : ''}${extra ? `<br>${extra}` : ''}
-      <span class="meta">${fmtDateTime(r.occurred_at)} · por ${esc(name(r.actor_id || r.empleado_id))} · ${esc(LABELS.origin[r.origin] || r.origin)} · registrado ${fmtDateTime(r.recorded_at)}</span></li>`;
-  }).join('')}</ol>` : empty('Aún no hay interacciones registradas.')).then((h) => set('s-log', h));
-  part(listLeadAppointments(lead.id), (rows) => rows.length ? `<ul class="list">${rows.map((a) => `<li><div class="grow"><b><a href="meetings-detail.html?id=${encodeURIComponent(a.id)}">${esc(a.title)}</a></b><span>${fmtDateTime(a.starts_at, a.timezone)} · ${esc(a.timezone)} · ${esc(LABELS.modality[a.modality] || '—')} · ${esc(LABELS.appointment[a.status])}</span></div></li>`).join('')}</ul>` : empty('Sin citas.')).then((h) => set('s-appt', h));
-  part(listLeadTickets(lead.id), (rows) => rows.length ? `<ul class="list">${rows.map((t) => `<li><div class="grow"><b>${esc(t.subject)}</b><span>${esc(LABELS.ticket[t.status])} · ${esc(name(t.empleado_id))} · creado ${fmtDate(t.created_at)}</span></div></li>`).join('')}</ul><p><a href="tickets.html?lead=${e}">Gestionar tickets</a></p>` : empty('Sin tickets.')).then((h) => set('s-tick', h));
-  Promise.all([part(listLeadProducts(lead.id), (r) => r), part(listLeadCampaigns(lead.id), (r) => r)]).then(([p, c]) => {
-    const line = (title, rows, key) => typeof rows === 'string' ? rows : `<p><b>${title}:</b> ${rows.length ? rows.map((x) => esc(x[key].name)).join(', ') : '—'}</p>`;
-    set('s-links', line('Campañas', c, 'campaigns'));
-  });
-  part(listLeadConversations(lead.id), (rows) => rows.length ? `<ul class="list">${rows.map((c) => `<li><div class="grow"><b><a href="inbox.html?lead=${e}&conv=${encodeURIComponent(c.id)}">${channelIcon(c.channel_accounts?.channels?.code)} ${esc(c.channel_accounts?.display_name || 'Canal')}</a></b><span>${esc(c.last_message_preview || '—')} · ${fmtDateTime(c.last_message_at)}</span></div></li>`).join('')}</ul>` : empty('El cliente todavía no tiene conversaciones registradas.')).then((h) => set('s-conv', h));
+async function loadHead() {
+  const v = (await sel(supabase.from('v_opportunities').select('*').eq('id', id).maybeSingle()))
+  if (!v) { $('head').innerHTML = '<p class="state-cell"><b>Sin acceso o inexistente</b>No tienes autorización sobre este expediente.</p>'; throw new Error('not found') }
+  D.v = v
+  D.stages = await sel(supabase.from('journey_stages').select('id,name,outcome,requires_reason,sort_order,code').eq('is_active', true).order('sort_order'))
+  D.manager = B.projectManager(v.project_id)
+  D.holder = [v.sdr_id, v.closer_id, v.ops_id].includes(B.me)
+  document.title = `${v.company_name} | ESCAPPARATE CRM`
+  $('head').innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px"><div><div class="crumb"><a href="contacts.html">Clientes</a> / ${esc(v.project_name)}</div><h2 style="margin:0">${esc(v.company_name)}</h2>
+    <p class="hint">${esc(v.sector || 'Sin sector')}${v.origin_lot ? ' · ' + esc(v.origin_lot) : ''} · ID origen: <span class="mono">${esc(v.source_record_id || '—')}</span></p>
+    <div class="conv-tags">${stagePill(v.stage_name, v.stage_outcome)} ${tempPill(v.temperature)}${v.temperature_is_manual ? '<span class="pill p-mute">manual</span>' : ''} ${alertPill(v.alert_effective)} ${contractPill(v.contract_status)} ${paymentPill(v.payment_status)}</div></div>
+    <div class="row"><a class="btn pri" href="inbox.html?opp=${esc(id)}">Chat</a></div></div>`
 }
-load();
+const TABS_HTML = () => { $('tabs').innerHTML = TABS.map(([k, t]) => `<button type="button" role="tab" class="chip" data-t="${k}" aria-selected="${k === D.tab}">${t}</button>`).join('') }
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; D.tab = b.dataset.t; TABS_HTML(); renderTab() })
+const canWrite = () => D.manager || (D.holder && B.ctx.memberships.some((m) => ['vendedor', 'admin', 'supervisor'].includes(m.role)))
+const errTo = (d) => (e) => (d ? d.msg(explain(e)) : flash(explain(e), 'err'))
+
+async function renderTab() {
+  const el = $('tab-body'); el.innerHTML = '<p class="state-cell loading-state">Cargando…</p>'
+  try { await ({ perfil, opps, historial, seguimiento, dinero, chats })[D.tab](el) } catch (e) { el.innerHTML = `<p class="state-cell error-state">${esc(explain(e))}</p>` }
+}
+
+/* ---------- Perfil ---------- */
+async function perfil(el) {
+  const v = D.v
+  const links = await sel(supabase.from('opportunity_contacts').select('role,contacts(id,full_name,job_title,contact_points(kind,value,is_primary))').eq('opportunity_id', id))
+  const asg = await sel(supabase.from('opportunity_assignments').select('role,assignee_label,empleado_id,is_current,source,reason,valid_from,valid_to').eq('opportunity_id', id).order('valid_from', { ascending: false }))
+  const prods = v.product_names
+  el.innerHTML = `<div class="grid2"><div class="card"><h2>Empresa y origen</h2><div class="kv"><div><span>Empresa</span><b>${esc(v.company_name)}</b></div><div><span>Sector</span><b>${esc(v.sector || '—')}</b></div>
+      <div><span>Producto / servicio</span><b>${esc(prods || 'Sin definir')}</b></div><div><span>Responsable de origen</span><b>${esc(v.origin_owner_label || '—')}</b></div>
+      <div><span>Registro en el CRM</span><b>${fmtDate(v.entered_crm_on || v.created_at)}</b></div><div><span>Motivador ESG</span><b>${esc(v.esg_motivator || '—')}</b></div></div>
+      ${v.notes ? `<p class="hint">${esc(v.notes)}</p>` : ''}${v.legacy_control ? `<p class="hint">Control de origen: ${esc(v.legacy_control)}</p>` : ''}</div>
+    <div class="card"><h2>Responsables</h2><table class="contacts-table"><tbody>
+      ${['sdr', 'closer', 'operations'].map((r) => { const a = asg.find((x) => x.role === r && x.is_current); return `<tr><td>${SKILLS[r]}</td><td>${a ? esc(a.assignee_label) + (a.empleado_id ? '' : ' <span class="pill p-warn">sin vincular</span>') : '<span class="client-meta">Sin asignar</span>'}</td><td class="actions">${D.manager || (a && a.empleado_id === B.me) ? `<button class="btn sm" data-re="${r}">Reasignar</button>` : ''}</td></tr>` }).join('')}
+      </tbody></table><p class="hint">Historial de asignaciones: ${asg.length} registro(s). El responsable de origen no cambia al reasignar.</p></div></div>
+    <div class="card"><h2>Contactos</h2>${links.length ? `<table class="contacts-table"><thead><tr><th>Nombre</th><th>Rol</th><th>Correo / teléfono</th></tr></thead><tbody>${links.map((l) => `<tr><td>${esc(l.contacts.full_name || 'Sin nombre')}<span class="client-meta">${esc(l.contacts.job_title || '')}</span></td><td>${l.role === 'primary' ? 'Principal' : l.role === 'decision_maker' ? 'Tomador de decisión' : 'Otro'}</td><td>${l.contacts.contact_points.map((p) => esc(p.value)).join('<br>') || '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="empty-note">Sin contactos registrados.</p>'}</div>`
+  el.querySelectorAll('[data-re]').forEach((b) => (b.onclick = () => reassign(b.dataset.re)))
+}
+async function reassign(role) {
+  const r = await rpc('crm_list_assignable', { p_project: D.v.project_id, p_role: role })
+  const d = dialog('Reasignar ' + SKILLS[role], `<form class="form"><div class="field"><label>Nuevo responsable</label><select name="to" required>${options(r.map((p) => [p.id, p.nombre]), '', 'Selecciona…')}</select></div>
+    <div class="field"><label>Motivo *</label><input name="reason" required></div><div class="filter-actions"><button class="btn pri" type="submit">Reasignar</button></div></form>`)
+  d.body.querySelector('form').onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target))
+    try { await rpc('crm_reassign_opportunity', { p_id: id, p_role: role, p_to: f.to, p_reason: f.reason }); d.close(); flash('Responsable actualizado'); await loadHead(); renderTab() } catch (err) { d.msg(explain(err)) } }
+}
+
+/* ---------- Oportunidades de la misma empresa ---------- */
+async function opps(el) {
+  const rows = await sel(supabase.from('v_opportunities').select('id,project_name,stage_name,stage_outcome,temperature,product_names,sdr_name,closer_name,next_action_on,next_action_text,alert_effective,contract_status,payment_status').eq('company_id', D.v.company_id).order('created_at'))
+  el.innerHTML = `<div class="card"><h2>Oportunidades de ${esc(D.v.company_name)}</h2><div class="tw"><table class="contacts-table"><thead><tr><th>Proyecto</th><th>Etapa</th><th>Temperatura</th><th>Producto</th><th>SDR / Closer</th><th>Próxima acción</th><th>Contrato y pago</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr ${r.id === id ? 'style="background:var(--accent-soft)"' : ''}><td><a href="contacts-detail.html?id=${esc(r.id)}">${esc(r.project_name)}</a></td><td>${stagePill(r.stage_name, r.stage_outcome)}</td><td>${tempPill(r.temperature)}</td><td>${esc(r.product_names || 'Sin definir')}</td><td>${esc(r.sdr_name || '—')} / ${esc(r.closer_name || '—')}</td>
+    <td>${fmtDate(r.next_action_on)} ${alertPill(r.alert_effective)}<span class="client-meta">${esc(r.next_action_text || '')}</span></td><td>${contractPill(r.contract_status)} ${paymentPill(r.payment_status)}</td></tr>`).join('')}</tbody></table></div></div>`
+}
+
+/* ---------- Historial cronológico ---------- */
+async function historial(el) {
+  const rows = await sel(supabase.from('interactions').select('id,interaction_type,occurred_at,recorded_at,date_only,notes,reason,media_code,response_outcome,handled_by_kind,seq,origin,payload').eq('opportunity_id', id).order('occurred_at', { ascending: false, nullsFirst: false }).order('seq', { ascending: false }).limit(500))
+  const types = [...new Set(rows.map((r) => r.interaction_type))]
+  const draw = (t) => {
+    const list = rows.filter((r) => !t || r.interaction_type === t)
+    el.querySelector('#tl').innerHTML = list.map((r) => `<li><div class="when">${r.occurred_at ? (r.date_only ? fmtDate(r.occurred_at) : fmtDateTime(r.occurred_at)) : 'Fecha desconocida'}<br><small>Registrado ${fmtDateTime(r.recorded_at)}</small></div>
+      <div class="what"><b>${esc(ITYPE[r.interaction_type] || r.interaction_type)}${r.seq ? ' #' + r.seq : ''}</b> <span class="pill ${r.handled_by_kind === 'ai' ? 'p-warn' : 'p-mute'}">${esc(HANDLED[r.handled_by_kind] || r.handled_by_kind)}</span>
+      ${r.media_code ? `<span>Medio: ${esc(MEDIA[r.media_code] || r.media_code)}${r.response_outcome ? ' · Resultado: ' + esc(OUTCOME[r.response_outcome] || r.response_outcome) : ''}</span>` : ''}
+      ${r.notes ? `<span>${esc(r.notes)}</span>` : ''}${r.reason ? `<span>Motivo: ${esc(r.reason)}</span>` : ''}</div></li>`).join('') || '<li><p class="empty-note">Sin eventos.</p></li>'
+  }
+  el.innerHTML = `<div class="card"><div class="filter-bar"><h2 style="margin:0">Historial</h2><span class="sp"></span><select id="tl-f" aria-label="Tipo de evento">${options(types.map((t) => [t, ITYPE[t] || t]), '', 'Todos los eventos')}</select></div><ul class="tl" id="tl"></ul><p class="hint">El historial es inmutable: los errores se corrigen con nuevos eventos.</p></div>`
+  el.querySelector('#tl-f').onchange = (e) => draw(e.target.value); draw('')
+}
+
+/* ---------- Seguimiento ---------- */
+async function seguimiento(el) {
+  const v = D.v
+  const [alerts, appts, tickets] = await Promise.all([
+    sel(supabase.from('opportunity_alerts').select('*').eq('opportunity_id', id).order('created_at', { ascending: false })),
+    sel(supabase.from('appointments').select('*').eq('opportunity_id', id).order('starts_at', { ascending: false })),
+    sel(supabase.from('tickets').select('*').eq('opportunity_id', id).order('created_at', { ascending: false }))])
+  el.innerHTML = `<div class="grid2"><div class="card"><h2>Estado del seguimiento</h2><div class="kv"><div><span>Etapa</span><b>${esc(v.stage_name)}</b></div><div><span>Temperatura</span><b>${tempPill(v.temperature)}</b></div>
+      <div><span>Próxima acción</span><b>${esc(v.next_action_text || '—')}</b></div><div><span>Fecha</span><b>${fmtDate(v.next_action_on)} ${alertPill(v.alert_effective)}</b></div>
+      <div><span>Último contacto</span><b>${v.last_touch_at ? fmtDate(v.last_touch_at) : '—'}</b></div><div><span>Toques completos</span><b>${v.touches_completed || 0} de ${v.touches_total || 0}</b></div></div>
+      ${canWrite() ? `<div class="filter-actions" style="margin-top:12px"><button class="btn pri sm" id="b-touch">Registrar toque</button><button class="btn sm" id="b-stage">Cambiar etapa</button><button class="btn sm" id="b-next">Próxima acción</button><button class="btn sm" id="b-temp">Temperatura</button><button class="btn sm" id="b-alert">Alerta manual</button></div>` : D.holder ? '<div class="filter-actions" style="margin-top:12px"><button class="btn pri sm" id="b-touch">Registrar toque</button></div>' : ''}</div>
+    <div class="card"><h2>Alertas manuales prioritarias</h2>${alerts.length ? alerts.map((a) => `<p><span class="pill ${a.status === 'pending' ? 'p-warn' : 'p-good'}">${a.status === 'pending' ? 'Pendiente' : 'Resuelta'}</span> ${esc(a.reason)} <span class="hint">${a.due_on ? 'Límite ' + fmtDate(a.due_on) : 'Sin fecha'}</span>${a.status === 'pending' && canWrite() ? ` <button class="btn sm" data-res="${esc(a.id)}">Resolver</button>` : ''}</p>`).join('') : '<p class="empty-note">Sin alertas manuales.</p>'}</div></div>
+    <div class="grid2"><div class="card"><div class="filter-bar"><h2 style="margin:0">Citas</h2><span class="sp"></span>${canWrite() ? '<button class="btn sm" id="b-appt">Nueva cita</button>' : ''}</div>
+      ${appts.map((a) => `<p><b>${esc(a.title)}</b> <span class="pill p-info">${esc(a.status)}</span><span class="client-meta">${fmtDateTime(a.starts_at)} · ${esc(a.modality || '')} ${esc(a.location || a.meeting_url || '')}</span></p>`).join('') || '<p class="empty-note">Sin citas.</p>'}</div>
+    <div class="card"><div class="filter-bar"><h2 style="margin:0">Tickets</h2><span class="sp"></span><button class="btn sm" id="b-ticket">Nuevo ticket</button></div>
+      ${tickets.map((t) => `<p><b>${esc(t.subject)}</b> <span class="pill p-info">${esc(t.status)}</span><span class="client-meta">${esc(t.description || '')}</span></p>`).join('') || '<p class="empty-note">Sin tickets.</p>'}</div></div>`
+  const on = (i, f) => { const b = el.querySelector('#' + i); if (b) b.onclick = f }
+  on('b-touch', touchDialog); on('b-stage', stageDialog); on('b-next', nextDialog); on('b-temp', tempDialog); on('b-alert', alertDialog); on('b-appt', apptDialog); on('b-ticket', ticketDialog)
+  el.querySelectorAll('[data-res]').forEach((b) => (b.onclick = async () => { try { await rpc('crm_alert_resolve', { p_id: b.dataset.res }); flash('Alerta resuelta'); await loadHead(); renderTab() } catch (e) { flash(explain(e), 'err') } }))
+}
+const submit = (d, fn) => { d.body.querySelector('form').onsubmit = async (e) => { e.preventDefault(); d.msg(''); try { await fn(Object.fromEntries(new FormData(e.target))); d.close(); await loadHead(); renderTab() } catch (err) { d.msg(explain(err)) } } }
+function touchDialog() {
+  const d = dialog('Registrar toque', `<form class="form"><div class="inline"><div class="field"><label>Fecha</label><input type="date" name="date" max="${todayISO()}" value="${todayISO()}"></div>
+    <div class="field"><label>Medio</label><select name="media">${options(Object.entries(MEDIA), '', 'Sin medio')}</select></div></div>
+    <div class="field"><label>Resultado del contacto</label><select name="outcome">${options(Object.entries(OUTCOME), '', 'Sin resultado')}</select><p class="hint">Un toque completo requiere medio y resultado.</p></div>
+    <div class="field"><label>Nota</label><textarea name="note" rows="3"></textarea></div>
+    <div class="inline"><div class="field"><label>Próxima acción</label><input name="next_text"></div><div class="field"><label>Fecha próxima acción</label><input type="date" name="next_on"></div></div>
+    ${canWrite() ? `<div class="field"><label>Mover a etapa <small>(opcional)</small></label><select name="stage">${options(D.stages.filter((s) => !s.requires_reason).map((s) => [s.id, s.name]), '', 'Sin cambio')}</select></div>` : ''}
+    <div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+  const key = newKey()
+  submit(d, (f) => rpc('crm_register_touch', { p_opp: id, p_occurred_at: f.date ? new Date(f.date + 'T12:00:00').toISOString() : null, p_date_only: true, p_media: f.media || null, p_outcome: f.outcome || null,
+    p_note: f.note || null, p_stage: f.stage || null, p_next_text: f.next_text || null, p_next_on: f.next_on || null, p_key: key }))
+}
+function stageDialog() {
+  const d = dialog('Cambiar etapa', `<form class="form"><div class="field"><label>Etapa del journey</label><select name="stage" required>${options(D.stages.map((s) => [s.id, `${s.sort_order}. ${s.name}`]), D.v.stage_id)}</select></div>
+    <div class="field"><label>Motivo <small>(obligatorio para desestimar)</small></label><input name="reason"></div><div class="filter-actions"><button class="btn pri" type="submit">Cambiar</button></div></form>`)
+  submit(d, (f) => rpc('crm_set_stage', { p_id: id, p_stage: f.stage, p_reason: f.reason || null }))
+}
+function nextDialog() {
+  const d = dialog('Próxima acción', `<form class="form"><div class="field"><label>Acción</label><input name="text" value="${esc(D.v.next_action_text || '')}"></div><div class="field"><label>Fecha</label><input type="date" name="on" value="${esc(D.v.next_action_on || '')}"></div><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+  submit(d, (f) => rpc('crm_set_next_action', { p_opp: id, p_text: f.text || null, p_on: f.on || null }))
+}
+function tempDialog() {
+  const d = dialog('Temperatura comercial', `<form class="form"><div class="field"><label>Temperatura</label><select name="t">${options(Object.entries(TEMPS).map(([k, v]) => [k, v[0]]), D.v.temperature_is_manual ? D.v.temperature : '', 'Automática (según etapa)')}</select></div>
+    <div class="field"><label>Motivo <small>(obligatorio si es manual)</small></label><input name="reason"></div><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+  submit(d, (f) => rpc('crm_set_temperature', { p_opp: id, p_temp: f.t || null, p_reason: f.reason || null }))
+}
+function alertDialog() {
+  const d = dialog('Alerta manual prioritaria', `<form class="form"><div class="field"><label>Motivo *</label><input name="reason" required></div><div class="field"><label>Fecha límite</label><input type="date" name="due"></div><div class="filter-actions"><button class="btn pri" type="submit">Crear alerta</button></div></form>`)
+  submit(d, (f) => rpc('crm_alert_create', { p_opp: id, p_reason: f.reason, p_due: f.due || null }))
+}
+async function apptDialog() {
+  const team = await rpc('crm_list_assignable', { p_project: D.v.project_id }).catch(() => [])
+  const d = dialog('Nueva cita', `<form class="form"><div class="field"><label>Título *</label><input name="title" required></div><div class="inline"><div class="field"><label>Inicio *</label><input type="datetime-local" name="start" required></div><div class="field"><label>Fin</label><input type="datetime-local" name="end"></div></div>
+    <div class="inline"><div class="field"><label>Modalidad</label><select name="mod"><option value="">—</option><option value="virtual">Virtual</option><option value="presencial">Presencial</option><option value="telefonica">Telefónica</option></select></div>
+    <div class="field"><label>Responsable</label><select name="emp">${options(team.map((p) => [p.id, p.nombre]), B.me)}</select></div></div>
+    <div class="field"><label>Lugar o enlace</label><input name="where"></div><div class="field"><label>Notas</label><textarea name="notes" rows="2"></textarea></div><div class="filter-actions"><button class="btn pri" type="submit">Agendar</button></div></form>`)
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+  submit(d, (f) => rpc('crm_save_appointment', { p_opp: id, p_id: null, p_title: f.title, p_starts_local: f.start, p_timezone: tz, p_ends_local: f.end || null, p_modality: f.mod || null,
+    p_location: f.mod === 'presencial' ? f.where : null, p_meeting_url: f.mod === 'virtual' ? f.where : null, p_notes: f.notes || null, p_empleado: f.emp || null, p_status: 'scheduled', p_key: newKey() }))
+}
+function ticketDialog() {
+  const d = dialog('Nuevo ticket', `<form class="form"><div class="field"><label>Asunto *</label><input name="subject" required></div><div class="field"><label>Descripción</label><textarea name="desc" rows="3"></textarea></div><div class="filter-actions"><button class="btn pri" type="submit">Crear ticket</button></div></form>`)
+  submit(d, (f) => rpc('crm_save_ticket', { p_opp: id, p_id: null, p_subject: f.subject, p_description: f.desc || null, p_status: 'open', p_empleado: null, p_key: newKey() }))
+}
+
+/* ---------- Contratos y pagos (conceptos separados) ---------- */
+async function dinero(el) {
+  if (!D.manager && !D.holder) { el.innerHTML = '<p class="empty-note">No tienes acceso a la información económica.</p>'; return }
+  const [vals, cts, pays, stands] = await Promise.all([
+    sel(supabase.from('opportunity_valuations').select('*').eq('opportunity_id', id).order('created_at', { ascending: false })),
+    sel(supabase.from('contracts').select('*').eq('opportunity_id', id).order('created_at')),
+    sel(supabase.from('payments').select('*').eq('opportunity_id', id).order('paid_on', { ascending: false })),
+    sel(supabase.from('stand_commitments').select('*').eq('opportunity_id', id))])
+  const v = D.v
+  el.innerHTML = `<div class="kpi-grid"><div class="kpi-card"><div class="kh">Proyectado</div><div class="kv">${money(v.projected_total, v.currency)}</div><div class="kn">Estimación; no es venta</div></div>
+    <div class="kpi-card"><div class="kh">Referencia de catálogo</div><div class="kv">${money(v.reference_total, v.currency)}</div><div class="kn">Precio de lista; no es venta</div></div>
+    <div class="kpi-card"><div class="kh">Pactado</div><div class="kv">${money(v.agreed_total, v.currency)}</div><div class="kn">Contratos no cancelados</div></div>
+    <div class="kpi-card"><div class="kh">Pagado</div><div class="kv">${money(v.paid_total, v.currency)}</div><div class="kn">${paymentPill(v.payment_status)}</div></div></div>
+    <div class="grid2" style="margin-top:16px"><div class="card"><div class="filter-bar"><h2 style="margin:0">Valoraciones</h2><span class="sp"></span>${canWrite() ? '<button class="btn sm" id="b-val">Agregar</button>' : ''}</div>
+      ${vals.map((x) => `<p>${x.kind === 'projected' ? 'Proyectado' : 'Referencia de catálogo'}: <b>${money(x.amount, x.currency)}</b> <span class="hint">${fmtDate(x.created_at)} ${esc(x.note || '')}</span></p>`).join('') || '<p class="empty-note">Sin valoraciones.</p>'}</div>
+    <div class="card"><div class="filter-bar"><h2 style="margin:0">Compromisos de stand</h2><span class="sp"></span>${canWrite() ? '<button class="btn sm" id="b-stand">Agregar</button>' : ''}</div>
+      ${stands.map((s) => `<p>${esc(s.size_code || 'Sin tamaño')} · ${s.modules_count ?? '—'} módulos · stands: ${esc(s.stand_numbers.join(', ') || '—')}</p>`).join('') || '<p class="empty-note">Sin compromisos de stand.</p>'}</div></div>
+    <div class="card"><div class="filter-bar"><h2 style="margin:0">Contratos</h2><span class="sp"></span>${canWrite() ? '<button class="btn sm" id="b-ct">Nuevo contrato</button>' : ''}</div><div class="tw"><table class="contacts-table"><thead><tr><th>Estado</th><th>Importe pactado</th><th>Firma</th><th>Notas</th><th></th></tr></thead><tbody>
+      ${cts.map((c) => `<tr><td>${contractPill(c.status)}</td><td>${money(c.agreed_amount, c.currency)}${c.tax_included === false ? '<span class="client-meta">sin impuestos</span>' : ''}</td><td>${fmtDate(c.signed_on)}</td><td>${esc(c.notes || '')}</td><td class="actions">${canWrite() ? `<button class="btn sm" data-ct="${esc(c.id)}">Editar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="state-cell">Sin contratos</td></tr>'}</tbody></table></div></div>
+    <div class="card"><div class="filter-bar"><h2 style="margin:0">Pagos recibidos</h2><span class="sp"></span>${canWrite() && cts.length ? '<button class="btn sm" id="b-pay">Registrar pago</button>' : ''}</div><div class="tw"><table class="contacts-table"><thead><tr><th>Fecha</th><th>Importe</th><th>Estado</th><th>Método / referencia</th><th></th></tr></thead><tbody>
+      ${pays.map((p) => `<tr><td>${fmtDate(p.paid_on)}</td><td>${money(p.amount, p.currency)}</td><td>${pill2(p.status)}</td><td>${esc(p.method || '')} ${esc(p.reference || '')}</td><td class="actions">${canWrite() && p.status === 'to_confirm' ? `<button class="btn sm" data-cf="${esc(p.id)}">Confirmar</button>` : ''}${canWrite() && p.status !== 'cancelled' ? `<button class="btn sm" data-cx="${esc(p.id)}">Cancelar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="state-cell">Sin pagos registrados</td></tr>'}</tbody></table></div></div>`
+  const on = (i, f) => { const b = el.querySelector('#' + i); if (b) b.onclick = f }
+  on('b-val', valDialog); on('b-stand', standDialog); on('b-ct', () => contractDialog(null)); on('b-pay', () => payDialog(cts))
+  el.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => contractDialog(cts.find((c) => c.id === b.dataset.ct))))
+  el.querySelectorAll('[data-cf]').forEach((b) => (b.onclick = async () => { try { await rpc('crm_confirm_payment', { p_id: b.dataset.cf }); await loadHead(); renderTab() } catch (e) { flash(explain(e), 'err') } }))
+  el.querySelectorAll('[data-cx]').forEach((b) => (b.onclick = () => { const r = prompt('Motivo de cancelación del pago'); if (r) rpc('crm_cancel_payment', { p_id: b.dataset.cx, p_reason: r }).then(async () => { await loadHead(); renderTab() }).catch((e) => flash(explain(e), 'err')) }))
+}
+const pill2 = (s) => `<span class="pill ${s === 'confirmed' ? 'p-good' : s === 'cancelled' ? 'p-bad' : 'p-warn'}">${s === 'confirmed' ? 'Confirmado' : s === 'cancelled' ? 'Cancelado' : 'Por confirmar'}</span>`
+function valDialog() {
+  const d = dialog('Valoración', `<form class="form"><div class="field"><label>Tipo</label><select name="kind"><option value="projected">Importe proyectado</option><option value="catalog_reference">Referencia de catálogo</option></select></div>
+    <div class="inline"><div class="field"><label>Importe *</label><input name="amount" type="number" step="0.01" min="0" required></div><div class="field"><label>Moneda</label><input name="cur" value="USD" maxlength="3"></div></div>
+    <div class="field"><label>Nota</label><input name="note"></div><p class="hint">Esta valoración no es una venta ni un pago.</p><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+  submit(d, (f) => rpc('crm_save_valuation', { p_opp: id, p_kind: f.kind, p_amount: Number(f.amount), p_currency: f.cur, p_tax: false, p_note: f.note || null }))
+}
+function contractDialog(c) {
+  const d = dialog(c ? 'Editar contrato' : 'Nuevo contrato', `<form class="form"><div class="field"><label>Estado contractual</label><select name="status">${options(Object.entries(CONTRACT).filter(([k]) => k !== 'none'), c?.status || 'draft')}</select></div>
+    <div class="inline"><div class="field"><label>Importe pactado</label><input name="amount" type="number" step="0.01" min="0" value="${esc(c?.agreed_amount ?? '')}"></div><div class="field"><label>Moneda</label><input name="cur" value="${esc(c?.currency || 'USD')}" maxlength="3"></div></div>
+    <div class="inline"><div class="field"><label>Fecha de firma</label><input type="date" name="signed" value="${esc(c?.signed_on || '')}"></div><label class="chk"><input type="checkbox" name="tax" ${c?.tax_included ? 'checked' : ''}><span>Importe con impuestos</span></label></div>
+    <div class="field"><label>Notas</label><input name="notes" value="${esc(c?.notes || '')}"></div><p class="hint">Firmado exige importe y fecha. Un contrato no crea pagos.</p><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+  submit(d, (f) => rpc('crm_save_contract', { p_opp: id, p_id: c?.id || null, p_status: f.status, p_agreed: f.amount === '' ? null : Number(f.amount), p_currency: f.cur, p_tax: !!f.tax, p_signed_on: f.signed || null, p_notes: f.notes || null }))
+}
+function payDialog(cts) {
+  const d = dialog('Registrar pago recibido', `<form class="form"><div class="field"><label>Contrato</label><select name="ct">${options(cts.filter((c) => c.status !== 'cancelled').map((c) => [c.id, `${CONTRACT[c.status]} · ${money(c.agreed_amount, c.currency)}`]), '')}</select></div>
+    <div class="inline"><div class="field"><label>Importe *</label><input name="amount" type="number" step="0.01" min="0.01" required></div><div class="field"><label>Moneda</label><input name="cur" value="USD" maxlength="3"></div></div>
+    <div class="inline"><div class="field"><label>Fecha *</label><input type="date" name="paid" value="${todayISO()}" required></div><div class="field"><label>Estado</label><select name="st"><option value="confirmed">Confirmado</option><option value="to_confirm">Por confirmar</option></select></div></div>
+    <div class="inline"><div class="field"><label>Método</label><input name="method"></div><div class="field"><label>Referencia</label><input name="ref"></div></div><div class="filter-actions"><button class="btn pri" type="submit">Registrar</button></div></form>`)
+  const key = newKey()
+  submit(d, (f) => rpc('crm_register_payment', { p_opp: id, p_contract: f.ct || null, p_amount: Number(f.amount), p_currency: f.cur, p_paid_on: f.paid, p_method: f.method || null, p_reference: f.ref || null, p_status: f.st, p_key: key }))
+}
+function standDialog() {
+  const d = dialog('Compromiso de stand', `<form class="form"><div class="inline"><div class="field"><label>Tamaño</label><input name="size" placeholder="3x3"></div><div class="field"><label>Módulos</label><input name="mod" type="number" min="0"></div></div>
+    <div class="field"><label>Números de stand (separados por coma)</label><input name="nums"></div><div class="filter-actions"><button class="btn pri" type="submit">Guardar</button></div></form>`)
+  submit(d, (f) => rpc('crm_save_stand', { p_opp: id, p_id: null, p_size: f.size || null, p_modules: f.mod === '' ? null : Number(f.mod), p_numbers: f.nums ? f.nums.split(',').map((x) => x.trim()).filter(Boolean) : [], p_notes: null }))
+}
+
+/* ---------- Conversaciones ---------- */
+async function chats(el) {
+  const rows = await sel(supabase.from('conversations').select('id,last_message_at,last_message_preview,origin,channel_accounts(display_name,channels(name))').eq('opportunity_id', id).order('last_message_at', { ascending: false, nullsFirst: false }))
+  el.innerHTML = `<div class="card"><h2>Conversaciones</h2>${rows.map((c) => `<p><a class="btn sm" href="inbox.html?conv=${esc(c.id)}">Abrir</a> <b>${esc(c.channel_accounts?.channels?.name || 'Canal')}</b> · ${esc(c.channel_accounts?.display_name || '')} <span class="hint">${fmtDateTime(c.last_message_at)} · ${esc(c.last_message_preview || '')}</span></p>`).join('') || '<p class="empty-note">Aún no hay conversaciones vinculadas. Las integraciones de canal se conectan en Administración.</p>'}</div>`
+}
+
+await loadHead(); TABS_HTML(); renderTab()
+
 </script>
 </body>
 </html>
